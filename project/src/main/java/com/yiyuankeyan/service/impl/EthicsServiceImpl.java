@@ -33,6 +33,7 @@ import com.yiyuankeyan.repository.ProjProjectRepository;
 import com.yiyuankeyan.repository.ProjProjectReviewRepository;
 import com.yiyuankeyan.repository.SysUserRepository;
 import com.yiyuankeyan.security.JwtUserPrincipal;
+import com.yiyuankeyan.security.RoleConstants;
 import com.yiyuankeyan.service.EthicsService;
 import com.yiyuankeyan.service.SystemLogService;
 import com.yiyuankeyan.service.support.RoleDataScopeService;
@@ -361,6 +362,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listPrecheckApplications(Map<String, String> queryParams) {
         assertEthicsReviewPermission("precheck list");
+        assertSecretaryPermission("view precheck list");
         Map<String, String> merged = new LinkedHashMap<>(queryParams);
         if (!StringUtils.hasText(merged.get("status"))) {
             merged.put("status", "pending");
@@ -372,6 +374,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public void submitPrecheck(Long applicationId, Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("precheck");
+        assertSecretaryPermission("submit precheck");
         EthApplication application = getApplicationOrThrow(applicationId);
 
         String result = defaultIfBlank(trimToNull(asString(payload.get("result"))), "passed");
@@ -431,6 +434,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listAssignApplications(Map<String, String> queryParams) {
         assertEthicsAssignReadPermission("assign list");
+        assertSecretaryPermission("view assign list");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String keyword = trimToNull(queryParams.get("keyword"));
@@ -481,6 +485,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public void assignReviewTask(Long applicationId, Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("assign review task");
+        assertSecretaryPermission("assign review tasks");
         EthApplication application = getApplicationOrThrow(applicationId);
 
         List<Long> reviewerIds = asLongList(payload.get("reviewerIds"));
@@ -571,6 +576,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> batchAssignTasks(Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("batch assign review tasks");
+        assertSecretaryPermission("batch assign review tasks");
         List<Long> applicationIds = asLongList(payload.get("applicationIds"));
         if (applicationIds.isEmpty()) {
             applicationIds = asLongList(payload.get("ids"));
@@ -648,6 +654,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listMyReviewTasks(Map<String, String> queryParams) {
         assertEthicsReviewPermission("my review tasks");
+        assertReviewerPermission("view my review tasks");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String status = trimToNull(queryParams.get("status"));
@@ -692,6 +699,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public void saveReviewDraft(Long taskId, Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("save review draft");
+        assertReviewerPermission("save review draft");
         EthReviewTask task = getReviewTaskOrThrow(taskId);
         task.setDraftSuggestion(normalizeSuggestion(asString(payload.get("suggestion"))));
         task.setDraftMainIssues(asString(payload.get("mainIssues")));
@@ -708,6 +716,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public void submitReview(Long taskId, Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("submit review");
+        assertReviewerPermission("submit review");
         EthReviewTask task = getReviewTaskOrThrow(taskId);
         String suggestion = normalizeSuggestion(asString(payload.get("suggestion")));
         if (!StringUtils.hasText(suggestion)) {
@@ -768,6 +777,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listDecisions(Map<String, String> queryParams) {
         assertEthicsReviewPermission("decision list");
+        assertDecisionMakerPermission("view decision list");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String keyword = trimToNull(queryParams.get("keyword"));
@@ -833,6 +843,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Transactional(rollbackFor = Exception.class)
     public void makeDecision(Long decisionId, Map<String, Object> payload, String ip) {
         assertEthicsReviewPermission("make decision");
+        assertDecisionMakerPermission("make decision");
         EthDecision decision = resolveDecisionByAnyId(decisionId);
         EthApplication application = getApplicationOrThrow(decision.getApplicationId());
         assertDecisionReady(application);
@@ -1791,6 +1802,39 @@ public class EthicsServiceImpl implements EthicsService {
         }
     }
 
+    private void assertSecretaryPermission(String action) {
+        String role = currentRole();
+        if ("admin".equals(role) || "research_manager".equals(role)) {
+            return;
+        }
+        if (!RoleConstants.ETHICS_SUB_SECRETARY_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+            throw new BizException(403, "Only ethics committee secretary can " + action);
+        }
+    }
+
+    private void assertReviewerPermission(String action) {
+        String role = currentRole();
+        if ("admin".equals(role) || "research_manager".equals(role)) {
+            return;
+        }
+        if (!RoleConstants.ETHICS_SUB_REVIEWER_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+            throw new BizException(403, "Only ethics committee reviewer (member) can " + action);
+        }
+    }
+
+    private void assertDecisionMakerPermission(String action) {
+        String role = currentRole();
+        if ("admin".equals(role) || "research_manager".equals(role)) {
+            return;
+        }
+        if (!RoleConstants.ETHICS_SUB_DECISION_MAKER_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+            throw new BizException(403, "Only ethics committee chairman / vice-chairman can " + action);
+        }
+    }
+
     private boolean canReadApplication(EthApplication application) {
         if (application == null) {
             return false;
@@ -1891,6 +1935,10 @@ public class EthicsServiceImpl implements EthicsService {
 
     private String currentDepartment() {
         return currentUser().map(SysUser::getDepartment).orElse(null);
+    }
+
+    private String currentEthicsSubRole() {
+        return currentUser().map(SysUser::getEthicsSubRole).orElse(null);
     }
 
     private Optional<SysUser> currentUser() {

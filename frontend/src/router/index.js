@@ -230,6 +230,7 @@ const researcherChildren = [
   { path: 'dashboard/:page', name: 'ResearcherDashboardPage', component: DashboardWrapper, meta: { title: '工作台' } },
 
   { path: 'project/list', name: 'ResearcherProjectList', component: ProjectList, meta: { title: '我的项目' } },
+  { path: 'project/archive', name: 'ResearcherProjectArchive', component: ProjectArchive, meta: { title: '项目归档' } },
   { path: 'project/statistics', name: 'ResearcherProjectStatistics', component: ProjectStatistics, meta: { title: '统计分析' } },
   { path: 'project/apply', name: 'ResearcherProjectApply', component: ProjectApply, meta: { title: '项目申报' } },
   { path: 'project/detail/:id', name: 'ResearcherProjectDetail', component: ProjectDetail, meta: { title: '项目详情' } },

@@ -258,7 +258,7 @@ implements ProjectService {
         if (StringUtils.hasText((String)keyword)) {
             stream = stream.filter(project -> this.containsIgnoreCase(project.getName(), keyword) || this.containsIgnoreCase(project.getCode(), keyword));
         }
-        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream.filter(project -> !"archived".equals(this.resolveProjectStatus((ProjProject)project)));
+        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream;
         if (StringUtils.hasText((String)department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));
         }
@@ -1107,7 +1107,7 @@ implements ProjectService {
         if (StringUtils.hasText((String)keyword)) {
             stream = stream.filter(project -> this.containsIgnoreCase(project.getName(), keyword) || this.containsIgnoreCase(project.getCode(), keyword));
         }
-        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream.filter(project -> !"archived".equals(this.resolveProjectStatus((ProjProject)project)));
+        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream;
         if (StringUtils.hasText((String)department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));
         }
@@ -1146,8 +1146,6 @@ implements ProjectService {
         }
         if (StringUtils.hasText(status)) {
             stream = stream.filter(project -> status.equals(this.resolveProjectStatus(project)));
-        } else {
-            stream = stream.filter(project -> !"archived".equals(this.resolveProjectStatus(project)));
         }
         if (StringUtils.hasText(department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));

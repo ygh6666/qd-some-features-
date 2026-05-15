@@ -20,6 +20,7 @@
             <el-option label="待结题" value="finishing" />
             <el-option label="已结题" value="completed" />
             <el-option label="已终止" value="terminated" />
+            <el-option label="已归档" value="archived" />
           </el-select>
         </el-form-item>
         <el-form-item label="所属科室">
@@ -444,6 +445,7 @@ const getStatusType = (status) => {
     finishing: '',
     suspended: 'danger',
     completed: 'success',
+    archived: 'info',
     terminated: 'danger'
   }
   return map[status] || 'info'

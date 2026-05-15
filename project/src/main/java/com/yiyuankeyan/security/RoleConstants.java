@@ -115,6 +115,26 @@ public final class RoleConstants {
     public static final Set<String> ETHICS_FILE_UPLOAD =
             Set.of(DEPARTMENT_HEAD, RESEARCHER, ETHICS_COMMITTEE);
 
+    // ======================== Ethics sub-roles ========================
+    // Only enforced when the primary role is ETHICS_COMMITTEE.
+    // Admin and research_manager bypass sub-role checks.
+    public static final String ETHICS_SUB_CHAIRMAN = "chairman";
+    public static final String ETHICS_SUB_VICE_CHAIRMAN = "vice_chairman";
+    public static final String ETHICS_SUB_SECRETARY = "secretary";
+    public static final String ETHICS_SUB_MEMBER = "member";
+
+    // Secretary: precheck + assignment operations
+    public static final Set<String> ETHICS_SUB_SECRETARY_ACTIONS =
+            Set.of(ETHICS_SUB_SECRETARY);
+
+    // Member: review task operations
+    public static final Set<String> ETHICS_SUB_REVIEWER_ACTIONS =
+            Set.of(ETHICS_SUB_MEMBER);
+
+    // Chairman / vice-chairman: decision and certificate operations
+    public static final Set<String> ETHICS_SUB_DECISION_MAKER_ACTIONS =
+            Set.of(ETHICS_SUB_CHAIRMAN, ETHICS_SUB_VICE_CHAIRMAN);
+
     // ======================== System ========================
     public static final Set<String> SYSTEM_ADMIN =
             Set.of(ADMIN);
