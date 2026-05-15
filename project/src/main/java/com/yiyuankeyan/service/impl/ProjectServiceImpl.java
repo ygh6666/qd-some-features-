@@ -197,16 +197,16 @@ implements ProjectService {
     };
     private static final Set<String> NON_REVIEWABLE_PROJECT_STATUS = Set.of("draft", "applying", "pending", "rejected");
     private static final Set<String> REPORT_SUBMIT_ROLES = Set.of("researcher");
-    private static final Set<String> REPORT_REVIEW_ROLES = Set.of("research_manager", "department_head");
+    private static final Set<String> REPORT_REVIEW_ROLES = Set.of("research_manager");
     private static final Set<String> REPORT_EDITABLE_STATUS = Set.of("draft", "revise");
     private static final Set<String> REPORT_REVIEW_RESULTS = Set.of("approved", "rejected", "revise");
     private static final Set<String> PROJECT_SUBMIT_ROLES = Set.of("research_manager", "researcher");
     private static final Set<String> PROJECT_REVIEW_ROLES = Set.of("research_manager", "department_head");
+    private static final Set<String> PROJECT_LIFECYCLE_REVIEW_ROLES = Set.of("research_manager");
     private static final Set<String> PROJECT_CHANGE_REVIEW_RESULTS = Set.of("approved", "rejected", "revise");
     private static final Set<String> MIDTERM_REVIEW_RESULTS = Set.of("approved", "rejected", "revise");
     private static final Set<String> FINISH_REVIEW_RESULTS = Set.of("approved", "rejected", "revise");
     private static final Set<String> PROJECT_DATA_READ_ROLES = Set.of("admin", "research_manager", "department_head", "researcher", "finance_staff");
-    private static final Set<String> PROJECT_FINAL_REVIEW_ROLES = Set.of("research_manager");
     private static final Set<String> PROJECT_NON_APPLICANT_DEPARTMENT_NAMES = Set.of("\u8d22\u52a1\u90e8", "\u79d1\u7814\u7ba1\u7406\u90e8", "\u4f26\u7406\u59d4\u5458\u4f1a");
     private static final Set<String> PROJECT_NON_APPLICANT_DEPARTMENT_CODES = Set.of("FINANCE_OFFICE", "RESEARCH_OFFICE", "ETHICS_COMMITTEE");
     private static final Set<String> ETHICS_GATE_STATUS_SET = Set.of("none", "pending", "passed", "blocked");
@@ -258,7 +258,7 @@ implements ProjectService {
         if (StringUtils.hasText((String)keyword)) {
             stream = stream.filter(project -> this.containsIgnoreCase(project.getName(), keyword) || this.containsIgnoreCase(project.getCode(), keyword));
         }
-        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream.filter(project -> !"archived".equals(this.resolveProjectStatus((ProjProject)project)));
+        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream;
         if (StringUtils.hasText((String)department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));
         }
@@ -452,13 +452,14 @@ implements ProjectService {
         this.assertProjectReviewPermission("project");
         ProjProject project = this.getProjectOrThrow(id);
         this.assertProjectReviewStagePermission(project);
+        String reviewStage = this.defaultIfBlank(this.trimToNull(project.getStatus()), "draft");
         String result = this.trimToNull(this.asString(payload.get("result")));
         if (!StringUtils.hasText((String)result)) {
             throw new BizException(400, "Review result is required");
         }
         ProjProjectReview review = new ProjProjectReview();
         review.setProjectId(project.getId());
-        review.setReviewStage(project.getStatus());
+        review.setReviewStage(reviewStage);
         review.setReviewer(this.currentDisplayName());
         review.setReviewerRole(this.currentRole());
         review.setResult(result);
@@ -468,7 +469,9 @@ implements ProjectService {
         review.setReviseRequirement(this.asString(payload.get("reviseRequirement")));
         this.projectReviewRepository.save(review);
         if ("approved".equals(result)) {
-            if ("applying".equals(project.getStatus()) || "pending".equals(project.getStatus())) {
+            if ("applying".equals(reviewStage)) {
+                project.setStatus("pending");
+            } else if ("pending".equals(reviewStage)) {
                 project.setStatus(this.resolvePostProjectReviewApprovedStatus(project));
                 project.setApprovalDate(LocalDate.now());
                 String approvedCode = this.trimToNull(this.asString(payload.get("projectCode")));
@@ -492,7 +495,7 @@ implements ProjectService {
         }
         project.setUpdatedBy(this.currentUsername());
         ProjProject saved = this.projectRepository.save(project);
-        if ("approved".equals(result) && this.isProjectNeedsEthics(saved) && !this.isProjectEthicsGatePassed(saved) && !this.hasExistingEthicsApplication(saved.getId())) {
+        if ("approved".equals(result) && "pending".equals(reviewStage) && this.isProjectNeedsEthics(saved) && !this.isProjectEthicsGatePassed(saved) && !this.hasExistingEthicsApplication(saved.getId())) {
             this.ensureEthicsApplicationForProject(saved, "create", payload);
         }
         this.systemLogService.recordOper("project", "review", "审核项目", Integer.valueOf(1), String.valueOf(payload), "{\"id\":" + id + "}", ip);
@@ -509,7 +512,13 @@ implements ProjectService {
         String projectName = this.trimToNull(queryParams.get("projectName"));
         String leader = this.trimToNull(queryParams.get("leader"));
         String status = this.trimToNull(queryParams.get("status"));
+        String role = this.currentRole();
         Stream<ProjProject> stream = this.projectRepository.findAll(Sort.by((Sort.Direction)Sort.Direction.DESC, (String[])new String[]{"id"})).stream().filter(this::canReadProject);
+        if ("department_head".equals(role)) {
+            stream = stream.filter(project -> "applying".equals(this.resolveProjectStatus((ProjProject)project)));
+        } else if ("research_manager".equals(role)) {
+            stream = stream.filter(project -> "pending".equals(this.resolveProjectStatus((ProjProject)project)));
+        }
         if (StringUtils.hasText((String)projectName)) {
             stream = stream.filter(project -> this.containsIgnoreCase(project.getName(), projectName));
         }
@@ -1107,7 +1116,7 @@ implements ProjectService {
         if (StringUtils.hasText((String)keyword)) {
             stream = stream.filter(project -> this.containsIgnoreCase(project.getName(), keyword) || this.containsIgnoreCase(project.getCode(), keyword));
         }
-        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream.filter(project -> !"archived".equals(this.resolveProjectStatus((ProjProject)project)));
+        stream = StringUtils.hasText((String)status) ? stream.filter(project -> status.equals(this.resolveProjectStatus((ProjProject)project))) : stream;
         if (StringUtils.hasText((String)department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));
         }
@@ -1146,8 +1155,6 @@ implements ProjectService {
         }
         if (StringUtils.hasText(status)) {
             stream = stream.filter(project -> status.equals(this.resolveProjectStatus(project)));
-        } else {
-            stream = stream.filter(project -> !"archived".equals(this.resolveProjectStatus(project)));
         }
         if (StringUtils.hasText(department)) {
             stream = stream.filter(project -> department.equals(project.getDepartment()));
@@ -1407,17 +1414,21 @@ implements ProjectService {
 
     public Map<String, Object> getProcessEngineNodes(Map<String, String> queryParams) {
         this.assertProjectReviewPermission("project process engine");
+        String role = this.currentRole();
+        boolean lifecycleReviewAllowed = PROJECT_LIFECYCLE_REVIEW_ROLES.contains(role);
         long reviewPending = this.totalOf(this.listProjectReview(Map.of("page", "1", "pageSize", "1")));
-        long reportPending = this.totalOf(this.listProjectReportReview(Map.of("page", "1", "pageSize", "1")));
-        long midtermPending = this.totalOf(this.listMidtermChecks(Map.of("page", "1", "pageSize", "1", "status", "pending")));
-        long changePending = this.totalOf(this.listProjectChangeApprovals(Map.of("page", "1", "pageSize", "1", "status", "pending")));
-        long finishPending = this.totalOf(this.listProjectFinish(Map.of("page", "1", "pageSize", "1", "status", "pending")));
+        long reportPending = lifecycleReviewAllowed ? this.totalOf(this.listProjectReportReview(Map.of("page", "1", "pageSize", "1"))) : 0L;
+        long midtermPending = lifecycleReviewAllowed ? this.totalOf(this.listMidtermChecks(Map.of("page", "1", "pageSize", "1", "status", "pending"))) : 0L;
+        long changePending = lifecycleReviewAllowed ? this.totalOf(this.listProjectChangeApprovals(Map.of("page", "1", "pageSize", "1", "status", "pending"))) : 0L;
+        long finishPending = lifecycleReviewAllowed ? this.totalOf(this.listProjectFinish(Map.of("page", "1", "pageSize", "1", "status", "pending"))) : 0L;
         ArrayList<Map<String, Object>> nodes = new ArrayList<Map<String, Object>>();
         nodes.add(this.processNode("project_review", "\u9879\u76ee\u5ba1\u6838", "/project/review", "\u7acb\u9879\u7533\u8bf7\u5ba1\u6838", reviewPending, 1));
-        nodes.add(this.processNode("report_review", "\u8fdb\u5c55\u62a5\u544a\u5ba1\u6838", "/project/report-review", "\u8fdb\u5c55\u62a5\u544a\u5ba1\u6838", reportPending, 2));
-        nodes.add(this.processNode("midterm_check", "\u4e2d\u671f\u68c0\u67e5", "/project/midterm-list", "\u4e2d\u671f\u68c0\u67e5\u5ba1\u6838", midtermPending, 3));
-        nodes.add(this.processNode("change_approval", "\u53d8\u66f4\u5ba1\u6279", "/project/change-approval", "\u9879\u76ee\u53d8\u66f4\u5ba1\u6279", changePending, 4));
-        nodes.add(this.processNode("finish_acceptance", "\u7ed3\u9898\u9a8c\u6536", "/project/finish-acceptance", "\u7ed3\u9898\u9a8c\u6536\u5ba1\u6838", finishPending, 5));
+        if (lifecycleReviewAllowed) {
+            nodes.add(this.processNode("report_review", "\u8fdb\u5c55\u62a5\u544a\u5ba1\u6838", "/project/report-review", "\u8fdb\u5c55\u62a5\u544a\u5ba1\u6838", reportPending, 2));
+            nodes.add(this.processNode("midterm_check", "\u4e2d\u671f\u68c0\u67e5", "/project/midterm-list", "\u4e2d\u671f\u68c0\u67e5\u5ba1\u6838", midtermPending, 3));
+            nodes.add(this.processNode("change_approval", "\u53d8\u66f4\u5ba1\u6279", "/project/change-approval", "\u9879\u76ee\u53d8\u66f4\u5ba1\u6279", changePending, 4));
+            nodes.add(this.processNode("finish_acceptance", "\u7ed3\u9898\u9a8c\u6536", "/project/finish-acceptance", "\u7ed3\u9898\u9a8c\u6536\u5ba1\u6838", finishPending, 5));
+        }
         LinkedHashMap<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("nodes", nodes);
         result.put("totalPending", reviewPending + reportPending + midtermPending + changePending + finishPending);
@@ -1433,20 +1444,21 @@ implements ProjectService {
         String leader = this.trimToNull(queryParams.get("leader"));
         String status = this.trimToNull(queryParams.get("status"));
         String keyword = this.trimToNull(queryParams.get("keyword"));
+        boolean lifecycleReviewAllowed = PROJECT_LIFECYCLE_REVIEW_ROLES.contains(this.currentRole());
         List<Map<String, Object>> tasks = new ArrayList<Map<String, Object>>();
         if (!StringUtils.hasText((String)nodeCode) || "project_review".equals(nodeCode)) {
             tasks.addAll(this.loadProjectReviewEngineTasks(projectName, leader, status));
         }
-        if (!StringUtils.hasText((String)nodeCode) || "report_review".equals(nodeCode)) {
+        if (lifecycleReviewAllowed && (!StringUtils.hasText((String)nodeCode) || "report_review".equals(nodeCode))) {
             tasks.addAll(this.loadReportReviewEngineTasks(projectName, leader, status));
         }
-        if (!StringUtils.hasText((String)nodeCode) || "midterm_check".equals(nodeCode)) {
+        if (lifecycleReviewAllowed && (!StringUtils.hasText((String)nodeCode) || "midterm_check".equals(nodeCode))) {
             tasks.addAll(this.loadMidtermEngineTasks(projectName, leader, status));
         }
-        if (!StringUtils.hasText((String)nodeCode) || "change_approval".equals(nodeCode)) {
+        if (lifecycleReviewAllowed && (!StringUtils.hasText((String)nodeCode) || "change_approval".equals(nodeCode))) {
             tasks.addAll(this.loadChangeEngineTasks(projectName, status));
         }
-        if (!StringUtils.hasText((String)nodeCode) || "finish_acceptance".equals(nodeCode)) {
+        if (lifecycleReviewAllowed && (!StringUtils.hasText((String)nodeCode) || "finish_acceptance".equals(nodeCode))) {
             tasks.addAll(this.loadFinishEngineTasks(projectName, status));
         }
         if (StringUtils.hasText((String)keyword)) {
@@ -2332,9 +2344,15 @@ implements ProjectService {
 
     private void assertProjectReviewStagePermission(ProjProject project) {
         String role = this.currentRole();
+        if ("admin".equals(role)) {
+            return;
+        }
         String status = this.defaultIfBlank(project.getStatus(), "draft");
-        if ("applying".equals(status) && "researcher".equals(role)) {
-            throw new BizException(403, "Researcher cannot review project application");
+        if ("applying".equals(status) && !"department_head".equals(role)) {
+            throw new BizException(403, "Current role has no permission to review project application");
+        }
+        if ("pending".equals(status) && !"research_manager".equals(role)) {
+            throw new BizException(403, "Current role has no permission to review project approval");
         }
     }
 
@@ -2409,7 +2427,16 @@ implements ProjectService {
 
     private void assertProjectReviewPermission(String action) {
         String role = this.currentRole();
-        if (!PROJECT_REVIEW_ROLES.contains(role)) {
+        if ("admin".equals(role)) {
+            return;
+        }
+        if ("project".equals(action) || "project process engine".equals(action)) {
+            if (!PROJECT_REVIEW_ROLES.contains(role)) {
+                throw new BizException(403, "Current role has no permission to review " + action);
+            }
+            return;
+        }
+        if (!PROJECT_LIFECYCLE_REVIEW_ROLES.contains(role)) {
             throw new BizException(403, "Current role has no permission to review " + action);
         }
     }
@@ -2430,7 +2457,10 @@ implements ProjectService {
 
     private void assertReportReviewPermission() {
         String role = this.currentRole();
-        if (!REPORT_REVIEW_ROLES.contains(role)) {
+        if ("admin".equals(role)) {
+            return;
+        }
+        if (!PROJECT_LIFECYCLE_REVIEW_ROLES.contains(role)) {
             throw new BizException(403, "Current role has no permission to review project reports");
         }
     }
@@ -2978,7 +3008,7 @@ implements ProjectService {
             return false;
         }
         ProjProjectReview latestReview = this.projectReviewRepository.findFirstByProjectIdOrderByIdDesc(project.getId()).orElse(null);
-        return latestReview != null && "approved".equals(this.defaultIfBlank(latestReview.getResult(), "").toLowerCase(Locale.ROOT));
+        return latestReview != null && "pending".equals(this.defaultIfBlank(this.trimToNull(latestReview.getReviewStage()), "")) && "approved".equals(this.defaultIfBlank(latestReview.getResult(), "").toLowerCase(Locale.ROOT));
     }
 
     private String resolvePostProjectReviewApprovedStatus(ProjProject project) {
@@ -3058,8 +3088,12 @@ implements ProjectService {
         if (latestReview == null) {
             return fallbackStatus;
         }
+        String reviewStage = this.defaultIfBlank(this.trimToNull(latestReview.getReviewStage()), "");
         return switch (latestResult = this.defaultIfBlank(latestReview.getResult(), "")) {
             case "approved" -> {
+                if ("applying".equals(reviewStage)) {
+                    yield "pending";
+                }
                 if (needsEthics && !"passed".equals(gateStatus)) {
                     yield "ethics_pending";
                 }
@@ -3798,4 +3832,3 @@ implements ProjectService {
         this.objectMapper = objectMapper;
     }
 }
-

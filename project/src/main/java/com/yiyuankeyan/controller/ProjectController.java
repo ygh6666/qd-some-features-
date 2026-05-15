@@ -36,7 +36,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/gate-status")
-    @RequireRole({"admin", "research_manager", "department_head", "researcher"})
+    @RequireRole({"admin", "research_manager", "department_head", "researcher", "finance_staff"})
     public ApiResponse<Map<String, Object>> gateStatus(@PathVariable Long id) {
         return ApiResponse.success(projectService.getProjectGateStatus(id));
     }
@@ -116,7 +116,7 @@ public class ProjectController {
     }
 
     @PostMapping("/change/{id}/review")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Void> reviewChange(@PathVariable Long id,
                                           @RequestBody Map<String, Object> payload,
                                           HttpServletRequest request) {
@@ -125,7 +125,7 @@ public class ProjectController {
     }
 
     @GetMapping("/change/list")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Map<String, Object>> changeApprovalList(@RequestParam Map<String, String> queryParams) {
         return ApiResponse.success(projectService.listProjectChangeApprovals(queryParams));
     }
@@ -149,7 +149,7 @@ public class ProjectController {
     }
 
     @PostMapping("/midterm/{id}/review")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Void> reviewMidterm(@PathVariable Long id,
                                            @RequestBody Map<String, Object> payload,
                                            HttpServletRequest request) {
@@ -158,7 +158,7 @@ public class ProjectController {
     }
 
     @GetMapping("/midterm/list")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Map<String, Object>> midtermAll(@RequestParam Map<String, String> queryParams) {
         return ApiResponse.success(projectService.listMidtermChecks(queryParams));
     }
@@ -176,7 +176,7 @@ public class ProjectController {
     }
 
     @PostMapping("/finish/{id}/review")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Void> reviewFinish(@PathVariable Long id,
                                           @RequestBody Map<String, Object> payload,
                                           HttpServletRequest request) {
@@ -185,7 +185,7 @@ public class ProjectController {
     }
 
     @GetMapping("/finish/list")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Map<String, Object>> finishList(@RequestParam Map<String, String> queryParams) {
         return ApiResponse.success(projectService.listProjectFinish(queryParams));
     }
@@ -233,13 +233,13 @@ public class ProjectController {
     }
 
     @GetMapping("/report/review/list")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Map<String, Object>> reportReviewList(@RequestParam Map<String, String> queryParams) {
         return ApiResponse.success(projectService.listProjectReportReview(queryParams));
     }
 
     @PostMapping("/report/{id}/review")
-    @RequireRole({"research_manager", "department_head"})
+    @RequireRole({"research_manager"})
     public ApiResponse<Void> reviewReport(@PathVariable Long id,
                                           @RequestBody Map<String, Object> payload,
                                           HttpServletRequest request) {

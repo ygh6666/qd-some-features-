@@ -36,6 +36,8 @@ public class PermissionFlagsVO {
     @Builder.Default
     private boolean projectReportReview = false;
     @Builder.Default
+    private boolean projectLifecycleReview = false;
+    @Builder.Default
     private boolean projectDocumentUpload = false;
     @Builder.Default
     private boolean projectMemberManage = false;

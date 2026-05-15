@@ -137,7 +137,7 @@ const checkRules = {
 const searchForm = reactive({ projectName: '', leader: '', status: '' })
 const pagination = reactive({ page: 1, size: 10, total: 0 })
 const tableData = ref([])
-const canReviewRow = (row) => permStore.canReviewProject && ['pending', 'reviewing'].includes(row?.status)
+const canReviewRow = (row) => permStore.canReviewProjectLifecycle && ['pending', 'reviewing'].includes(row?.status)
 const canSubmitRow = () => permStore.canSubmitProjectLifecycle
 
 const getProgressColor = (progress) => {

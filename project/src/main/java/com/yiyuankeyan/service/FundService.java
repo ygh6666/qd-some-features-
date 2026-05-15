@@ -15,6 +15,8 @@ public interface FundService {
 
     List<Map<String, Object>> getFundByProjectType(Map<String, String> queryParams);
 
+    List<Map<String, Object>> getFundByProjectLevel(Map<String, String> queryParams);
+
     Map<String, Object> listBudget(Map<String, String> queryParams);
 
     Map<String, Object> listBudgetReview(Map<String, String> queryParams);

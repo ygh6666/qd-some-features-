@@ -60,6 +60,16 @@ const Login = () => import('@/views/Login.vue')
 const NotFound = () => import('@/views/NotFound.vue')
 const UserProfile = () => import('@/views/profile/UserProfile.vue')
 
+const departmentHeadBlockedProjectRoutes = new Set([
+  '/department/project/report-review',
+  '/department/project/midterm-list',
+  '/department/project/change-approval',
+  '/department/project/finish-acceptance',
+  '/department/project/midterm',
+  '/department/project/change',
+  '/department/project/finish'
+])
+
 const adminChildren = [
   { path: 'dashboard/:page', name: 'AdminDashboardPage', component: DashboardWrapper, meta: { title: '工作台' } },
 
@@ -88,7 +98,7 @@ const adminChildren = [
   { path: 'fund/overview', name: 'AdminFundOverview', component: FundOverview, meta: { title: '经费概览' } },
   { path: 'fund/budget', name: 'AdminFundBudget', component: BudgetManage, meta: { title: '预算管理' } },
   { path: 'fund/arrival', name: 'AdminFundArrival', component: FundArrival, meta: { title: '到账登记' } },
-  { path: 'fund/reimbursement', name: 'AdminFundReimbursement', component: Reimbursement, meta: { title: '报销管理（申请/审批/支付/冲销）' } },
+  { path: 'fund/reimbursement', name: 'AdminFundReimbursement', component: Reimbursement, meta: { title: '报销管理' } },
   { path: 'fund/reimbursement-apply', name: 'AdminFundReimbursementApply', component: ReimbursementApply, meta: { title: '报销管理入口' } },
   { path: 'fund/reimbursement-approval', name: 'AdminFundReimbursementApproval', component: ReimbursementApproval, meta: { title: '报销审批' } },
   { path: 'fund/warning', name: 'AdminFundWarning', component: FundWarning, meta: { title: '预算预警' } },
@@ -151,7 +161,7 @@ const managerChildren = [
   { path: 'fund/overview', name: 'ManagerFundOverview', component: FundOverview, meta: { title: '经费概览' } },
   { path: 'fund/budget', name: 'ManagerFundBudget', component: BudgetManage, meta: { title: '预算管理' } },
   { path: 'fund/arrival', name: 'ManagerFundArrival', component: FundArrival, meta: { title: '到账登记' } },
-  { path: 'fund/reimbursement', name: 'ManagerFundReimbursement', component: Reimbursement, meta: { title: '报销管理（申请/审批/支付/冲销）' } },
+  { path: 'fund/reimbursement', name: 'ManagerFundReimbursement', component: Reimbursement, meta: { title: '报销管理' } },
   { path: 'fund/reimbursement-apply', name: 'ManagerFundReimbursementApply', component: ReimbursementApply, meta: { title: '报销管理入口' } },
   { path: 'fund/reimbursement-approval', name: 'ManagerFundReimbursementApproval', component: ReimbursementApproval, meta: { title: '报销审批' } },
   { path: 'fund/warning', name: 'ManagerFundWarning', component: FundWarning, meta: { title: '预算预警' } },
@@ -182,7 +192,7 @@ const financeChildren = [
   { path: 'fund/overview', name: 'FinanceFundOverview', component: FundOverview, meta: { title: '经费概览' } },
   { path: 'fund/budget', name: 'FinanceFundBudget', component: BudgetManage, meta: { title: '预算管理' } },
   { path: 'fund/arrival', name: 'FinanceFundArrival', component: FundArrival, meta: { title: '到账登记' } },
-  { path: 'fund/reimbursement', name: 'FinanceFundReimbursement', component: Reimbursement, meta: { title: '报销管理（申请/审批/支付/冲销）' } },
+  { path: 'fund/reimbursement', name: 'FinanceFundReimbursement', component: Reimbursement, meta: { title: '报销管理' } },
   { path: 'fund/reimbursement-apply', name: 'FinanceFundReimbursementApply', component: ReimbursementApply, meta: { title: '报销管理入口' } },
   { path: 'fund/reimbursement-approval', name: 'FinanceFundReimbursementApproval', component: ReimbursementApproval, meta: { title: '报销审批' } },
   { path: 'fund/warning', name: 'FinanceFundWarning', component: FundWarning, meta: { title: '预算预警' } },
@@ -214,7 +224,7 @@ const departmentChildren = [
   { path: 'fund/overview', name: 'DeptFundOverview', component: FundOverview, meta: { title: '经费概览' } },
   { path: 'fund/budget', name: 'DeptFundBudget', component: BudgetManage, meta: { title: '预算管理' } },
   { path: 'fund/arrival', name: 'DeptFundArrival', component: FundArrival, meta: { title: '到账登记' } },
-  { path: 'fund/reimbursement', name: 'DeptFundReimbursement', component: Reimbursement, meta: { title: '报销管理（申请/审批/支付/冲销）' } },
+  { path: 'fund/reimbursement', name: 'DeptFundReimbursement', component: Reimbursement, meta: { title: '报销管理' } },
   { path: 'fund/reimbursement-apply', name: 'DeptFundReimbursementApply', component: ReimbursementApply, meta: { title: '报销管理入口' } },
   { path: 'fund/reimbursement-approval', name: 'DeptFundReimbursementApproval', component: ReimbursementApproval, meta: { title: '报销审批' } },
   { path: 'fund/statistics', name: 'DeptFundStatistics', component: FundStatistics, meta: { title: '经费统计' } },
@@ -230,6 +240,7 @@ const researcherChildren = [
   { path: 'dashboard/:page', name: 'ResearcherDashboardPage', component: DashboardWrapper, meta: { title: '工作台' } },
 
   { path: 'project/list', name: 'ResearcherProjectList', component: ProjectList, meta: { title: '我的项目' } },
+  { path: 'project/archive', name: 'ResearcherProjectArchive', component: ProjectArchive, meta: { title: '项目归档' } },
   { path: 'project/statistics', name: 'ResearcherProjectStatistics', component: ProjectStatistics, meta: { title: '统计分析' } },
   { path: 'project/apply', name: 'ResearcherProjectApply', component: ProjectApply, meta: { title: '项目申报' } },
   { path: 'project/detail/:id', name: 'ResearcherProjectDetail', component: ProjectDetail, meta: { title: '项目详情' } },
@@ -247,8 +258,9 @@ const researcherChildren = [
 
   { path: 'fund/overview', name: 'ResearcherFundOverview', component: FundOverview, meta: { title: '经费概览' } },
   { path: 'fund/budget', name: 'ResearcherFundBudget', component: BudgetManage, meta: { title: '预算管理' } },
-  { path: 'fund/reimbursement', name: 'ResearcherFundReimbursement', component: Reimbursement, meta: { title: '报销管理（申请/审批/支付/冲销）' } },
+  { path: 'fund/reimbursement', name: 'ResearcherFundReimbursement', component: Reimbursement, meta: { title: '报销管理' } },
   { path: 'fund/reimbursement-apply', name: 'ResearcherFundReimbursementApply', component: ReimbursementApply, meta: { title: '报销管理入口' } },
+  { path: 'fund/statistics', name: 'ResearcherFundStatistics', component: FundStatistics, meta: { title: '经费统计' } },
   { path: 'fund/:page', name: 'ResearcherFund', component: FundOverview, meta: { title: '经费管理' } },
 
   { path: 'achievement/list', name: 'ResearcherAchievementList', component: AchievementList, meta: { title: '我的成果' } },
@@ -406,7 +418,22 @@ router.beforeEach(async (to, from, next) => {
     return
   }
 
+  if (userStore.userRole === ROLES.DEPARTMENT_HEAD && departmentHeadBlockedProjectRoutes.has(to.path)) {
+    next(userStore.homeRoute)
+    return
+  }
+
   if (!permStore.canAccessRoute(to.path)) {
+    next(userStore.homeRoute)
+    return
+  }
+
+  if (to.path.startsWith('/finance/fund/budget-review') && !permStore.fundBudgetReview) {
+    next(userStore.homeRoute)
+    return
+  }
+
+  if (to.path.startsWith('/finance/fund/reimbursement-approval') && !permStore.fundReimbursementReview) {
     next(userStore.homeRoute)
     return
   }

@@ -45,6 +45,20 @@ public class AuthServiceImpl implements AuthService {
     private static final String CAPTCHA_PREFIX = "auth:captcha:";
     private static final String TOKEN_PREFIX = "auth:token:";
     private static final String SESSION_PREFIX = "auth:session:";
+    private static final Long FUND_MENU_ID = 3L;
+    private static final Long FUND_STATISTICS_MENU_ID = 38L;
+    private static final String FUND_STATISTICS_PATH = "/statistics";
+    private static final String FUND_STATISTICS_PERMISSION = "fund:statistics:view";
+    private static final Set<String> FUND_STATISTICS_VISIBLE_ROLES = Set.of(RoleConstants.DEPARTMENT_HEAD, RoleConstants.RESEARCHER);
+    private static final Set<String> DEPARTMENT_HEAD_BLOCKED_PROJECT_ROUTES = Set.of(
+            "/department/project/report-review",
+            "/department/project/midterm-list",
+            "/department/project/change-approval",
+            "/department/project/finish-acceptance",
+            "/department/project/midterm",
+            "/department/project/change",
+            "/department/project/finish"
+    );
 
     private final SysUserRepository sysUserRepository;
     private final SysMenuRepository sysMenuRepository;
@@ -140,12 +154,11 @@ public class AuthServiceImpl implements AuthService {
         SysUser user = sysUserRepository.findByIdAndDeletedFalse(userId)
                 .orElseThrow(() -> new BizException(401, "登录信息已失效"));
 
-        List<Long> menuIds = sysRoleMenuRepository.findMenuIdsByRoleCode(user.getRole());
-        if (menuIds.isEmpty()) {
+        List<SysMenu> menus = loadEffectiveMenus(user.getRole());
+        if (menus.isEmpty()) {
             return new MenuPermissionVO(Collections.emptyList(), Collections.emptyList());
         }
 
-        List<SysMenu> menus = sysMenuRepository.findByEnabledTrueAndIdInOrderByParentIdAscSortOrderAscIdAsc(menuIds);
         List<MenuVO> menuTree = buildMenuTree(menus);
 
         List<String> perms = menus.stream()
@@ -183,6 +196,7 @@ public class AuthServiceImpl implements AuthService {
                 .projectTerminate(isAdmin || RoleConstants.PROJECT_TERMINATE.contains(normalizedRole))
                 .projectReportSubmit(isAdmin || RoleConstants.PROJECT_REPORT_SUBMIT.contains(normalizedRole))
                 .projectReportReview(isAdmin || RoleConstants.PROJECT_REPORT_REVIEW.contains(normalizedRole))
+                .projectLifecycleReview(isAdmin || RoleConstants.PROJECT_LIFECYCLE_REVIEW.contains(normalizedRole))
                 .projectDocumentUpload(isAdmin || RoleConstants.PROJECT_DOCUMENT_MANAGE.contains(normalizedRole))
                 .projectMemberManage(isAdmin || RoleConstants.PROJECT_MEMBER_MANAGE.contains(normalizedRole))
                 .fundRead(isAdmin || RoleConstants.FUND_READ.contains(normalizedRole))
@@ -241,18 +255,27 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private Map<String, Boolean> buildRouteAccess(String roleCode) {
-        List<Long> menuIds = sysRoleMenuRepository.findMenuIdsByRoleCode(roleCode);
-        if (menuIds.isEmpty()) {
+        List<SysMenu> menus = loadEffectiveMenus(roleCode);
+        if (menus.isEmpty()) {
             return Collections.emptyMap();
         }
-        List<SysMenu> menus = sysMenuRepository.findByEnabledTrueAndIdInOrderByParentIdAscSortOrderAscIdAsc(menuIds);
         Map<String, Boolean> result = new LinkedHashMap<>();
         for (SysMenu menu : menus) {
             if (StringUtils.hasText(menu.getPath())) {
                 result.put(menu.getPath(), true);
             }
         }
+        applyRouteRestrictions(result, roleCode);
         return result;
+    }
+
+    private void applyRouteRestrictions(Map<String, Boolean> routeAccess, String roleCode) {
+        if (!RoleConstants.DEPARTMENT_HEAD.equals(roleCode)) {
+            return;
+        }
+        for (String path : DEPARTMENT_HEAD_BLOCKED_PROJECT_ROUTES) {
+            routeAccess.put(path, false);
+        }
     }
 
     private PermissionFlagsVO buildEmptyPermissions() {
@@ -326,6 +349,65 @@ public class AuthServiceImpl implements AuthService {
             parent.getChildren().add(current);
         }
         return roots;
+    }
+
+    private List<SysMenu> loadEffectiveMenus(String roleCode) {
+        String normalizedRole = roleCode == null ? null : roleCode.trim().toLowerCase(Locale.ROOT);
+        if (!StringUtils.hasText(normalizedRole)) {
+            return Collections.emptyList();
+        }
+        List<Long> menuIds = sysRoleMenuRepository.findMenuIdsByRoleCode(normalizedRole);
+        if (menuIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<SysMenu> menus = new ArrayList<>(
+                sysMenuRepository.findByEnabledTrueAndIdInOrderByParentIdAscSortOrderAscIdAsc(menuIds)
+        );
+        addSyntheticFundStatisticsMenu(menus, normalizedRole);
+        menus.sort(Comparator
+                .comparing((SysMenu menu) -> menu.getParentId() == null ? 0L : menu.getParentId())
+                .thenComparing(menu -> menu.getSortOrder() == null ? 0 : menu.getSortOrder())
+                .thenComparing(menu -> menu.getId() == null ? Long.MAX_VALUE : menu.getId()));
+        return menus;
+    }
+
+    private void addSyntheticFundStatisticsMenu(List<SysMenu> menus, String roleCode) {
+        if (!FUND_STATISTICS_VISIBLE_ROLES.contains(roleCode)) {
+            return;
+        }
+        boolean hasFundRoot = menus.stream().anyMatch(menu ->
+                FUND_MENU_ID.equals(menu.getId()) || "/fund".equals(menu.getPath()));
+        if (!hasFundRoot) {
+            SysMenu fundRoot = new SysMenu();
+            fundRoot.setId(FUND_MENU_ID);
+            fundRoot.setParentId(0L);
+            fundRoot.setName("经费管理");
+            fundRoot.setPath("/fund");
+            fundRoot.setIcon("Money");
+            fundRoot.setSortOrder(3);
+            fundRoot.setEnabled(true);
+            menus.add(fundRoot);
+        }
+
+        boolean hasStatistics = menus.stream().anyMatch(menu ->
+                FUND_STATISTICS_MENU_ID.equals(menu.getId())
+                        || FUND_STATISTICS_PATH.equals(menu.getPath())
+                        || FUND_STATISTICS_PERMISSION.equals(menu.getPermission()));
+        if (hasStatistics) {
+            return;
+        }
+
+        SysMenu statisticsMenu = new SysMenu();
+        statisticsMenu.setId(FUND_STATISTICS_MENU_ID);
+        statisticsMenu.setParentId(FUND_MENU_ID);
+        statisticsMenu.setName("经费统计");
+        statisticsMenu.setPath(FUND_STATISTICS_PATH);
+        statisticsMenu.setIcon("DataLine");
+        statisticsMenu.setPermission(FUND_STATISTICS_PERMISSION);
+        statisticsMenu.setSortOrder(8);
+        statisticsMenu.setEnabled(true);
+        menus.add(statisticsMenu);
     }
 
     private Map<String, Object> buildSession(SysUser user, String ip, String userAgent) {

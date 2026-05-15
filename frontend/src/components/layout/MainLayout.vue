@@ -181,13 +181,23 @@ const transformMenuChildren = (key, children) => {
     const reimbursementEntry = next.find(item =>
       ['reimbursement', 'reimbursement-apply', 'reimbursement-approval'].includes(item.index)
     )
+    const budgetReviewEntry = next.find(item => item.index === 'budget-review')
     next = next.filter(item => !['reimbursement', 'reimbursement-apply', 'reimbursement-approval'].includes(item.index))
+    next = next.filter(item => item.index !== 'budget-review')
     if (reimbursementEntry) {
       next.push({
         ...reimbursementEntry,
         index: 'reimbursement',
-        title: '报销管理（申请/审批/支付/冲销）',
+        title: userStore.userRole === ROLES.FINANCE_STAFF ? '报销审批' : '报销管理',
         icon: reimbursementEntry.icon || resolveIcon('Edit')
+      })
+    }
+    if (budgetReviewEntry || userStore.userRole === ROLES.FINANCE_STAFF) {
+      next.push({
+        ...(budgetReviewEntry || {}),
+        index: 'budget-review',
+        title: '预算审核',
+        icon: (budgetReviewEntry && budgetReviewEntry.icon) || resolveIcon('Checked')
       })
     }
   }
@@ -228,6 +238,14 @@ const transformMenuChildren = (key, children) => {
         title: '项目流程引擎',
         icon: (processEngineEntry && processEngineEntry.icon) || resolveIcon('Setting')
       })
+    }
+
+    if (userStore.userRole === ROLES.RESEARCHER) {
+      next = next.map(item => (
+        ['progress-monitor', 'monitor'].includes(item.index)
+          ? { ...item, title: '进度查看' }
+          : item
+      ))
     }
   }
 
@@ -288,6 +306,12 @@ const getMenuRoute = (module, page) => {
       return `${basePath}/manage/committee`
     }
     return `${basePath}/review/${page}`
+  }
+  if (module === 'fund' && page === 'budget-review') {
+    return `${basePath}/fund/budget-review`
+  }
+  if (module === 'fund' && page === 'reimbursement' && userStore.userRole === ROLES.FINANCE_STAFF) {
+    return `${basePath}/fund/reimbursement-approval`
   }
   return `${basePath}/${module}/${page}`
 }
@@ -353,7 +377,7 @@ const normalizeActiveMenu = (path) => {
     page = 'reimbursement'
   }
   if (module === 'fund' && page === 'budget-review') {
-    page = 'budget'
+    page = 'budget-review'
   }
 
   if (module === 'ethics' && page === 'pending') {

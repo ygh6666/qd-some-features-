@@ -18,6 +18,7 @@ export const usePermissionStore = defineStore('permission', () => {
   const projectTerminate = computed(() => flags.value?.projectTerminate ?? false)
   const projectReportSubmit = computed(() => flags.value?.projectReportSubmit ?? false)
   const projectReportReview = computed(() => flags.value?.projectReportReview ?? false)
+  const projectLifecycleReview = computed(() => flags.value?.projectLifecycleReview ?? false)
   const projectDocumentUpload = computed(() => flags.value?.projectDocumentUpload ?? false)
   const projectMemberManage = computed(() => flags.value?.projectMemberManage ?? false)
 
@@ -64,6 +65,7 @@ export const usePermissionStore = defineStore('permission', () => {
   const canArchiveProject = projectArchive
   const canSubmitProjectReport = projectReportSubmit
   const canSubmitProjectLifecycle = projectSubmit
+  const canReviewProjectLifecycle = projectLifecycleReview
   const canReadFund = fundRead
   const canSubmitFund = fundBudgetCreate
   const canSubmitReimbursement = fundReimbursementCreate
@@ -79,8 +81,9 @@ export const usePermissionStore = defineStore('permission', () => {
   const canAccessFundPage = (role, page) => {
     switch (page) {
       case 'budget-review':
-      case 'reimbursement-approval':
         return fundBudgetReview.value
+      case 'reimbursement-approval':
+        return fundReimbursementReview.value
       case 'reimbursement-apply':
         return fundReimbursementCreate.value
       case 'arrival':
@@ -131,7 +134,7 @@ export const usePermissionStore = defineStore('permission', () => {
     flags, loaded, loading,
     projectRead, projectCreate, projectUpdate, projectDelete,
     projectSubmit, projectReview, projectArchive, projectTerminate,
-    projectReportSubmit, projectReportReview, projectDocumentUpload, projectMemberManage,
+    projectReportSubmit, projectReportReview, projectLifecycleReview, projectDocumentUpload, projectMemberManage,
     fundRead, fundBudgetCreate, fundBudgetReview, fundArrivalCreate,
     fundArrivalConfirm, fundReimbursementCreate, fundReimbursementReview,
     fundWarningAdvanced, fundStatistics,
@@ -142,7 +145,7 @@ export const usePermissionStore = defineStore('permission', () => {
     ethicsArchive, ethicsStats,
     systemAdmin,
     canCreateProject, canManageProject, canReviewProject, canArchiveProject,
-    canSubmitProjectReport, canSubmitProjectLifecycle,
+    canSubmitProjectReport, canSubmitProjectLifecycle, canReviewProjectLifecycle,
     canReadFund, canSubmitFund, canSubmitReimbursement, canReviewFund,
     canReadAchievement, canCreateAchievement, canManageAchievement,
     canReviewAchievement, canArchiveAchievement, canReadEthics,

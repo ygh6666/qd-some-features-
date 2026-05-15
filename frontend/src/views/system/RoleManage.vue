@@ -401,7 +401,7 @@ const transformRoleMenuChildren = (modulePath, children) => {
     if (mergedEntry) {
       next.push({
         ...mergedEntry,
-        name: '报销管理（申请/审批/支付/冲销）',
+        name: '报销管理',
         path: '/reimbursement',
         sourceIds: dedupeById(sourceIds)
       })

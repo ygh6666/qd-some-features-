@@ -138,9 +138,11 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { getProjectReportReviewList, reviewProjectReport } from '@/api/project'
+import { usePermissionStore } from '@/store/permission'
 
 const route = useRoute()
 const loading = ref(false)
+const permStore = usePermissionStore()
 const detailVisible = ref(false)
 const reviewVisible = ref(false)
 const currentRow = ref(null)
@@ -165,7 +167,7 @@ const pagination = reactive({
 
 const projectId = computed(() => String(route.query.projectId || ''))
 
-const canReview = (status) => ['pending', 'reviewing'].includes(status)
+const canReview = (status) => permStore.canReviewProjectLifecycle && ['pending', 'reviewing'].includes(status)
 
 const getStatusType = (status) => {
   const map = {

@@ -463,7 +463,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useFundStore } from '@/store/fund'
 import { useUserStore } from '@/store/user'
@@ -596,6 +596,57 @@ const uploadHeaders = computed(() => {
   }
 })
 
+const normalizeProjectOption = (project = {}) => {
+  const id = project.id != null ? String(project.id) : ''
+  const code = project.code || project.projectCode || ''
+  const name = project.name || project.projectName || '未命名项目'
+  const budget = Number(project.budget || 0)
+  const expense = Number(project.expense || 0)
+  const balance = Number(project.balance != null ? project.balance : budget - expense)
+
+  return {
+    id,
+    code,
+    name,
+    label: code ? `${code} - ${name}` : name,
+    budget,
+    expense,
+    balance,
+    status: project.status || ''
+  }
+}
+
+const selectedProject = computed(() => {
+  const projectId = String(formData.projectId || '')
+  if (!projectId) {
+    return null
+  }
+  return projectList.value.find(project => String(project.id) === projectId) || null
+})
+
+const syncBudgetInfo = () => {
+  const project = selectedProject.value
+  if (!project) {
+    budgetInfo.show = false
+    budgetInfo.balance = 0
+    budgetInfo.afterBalance = 0
+    return
+  }
+
+  const amount = Number(formData.amount || 0)
+  budgetInfo.show = true
+  budgetInfo.balance = Number(project.balance || 0)
+  budgetInfo.afterBalance = budgetInfo.balance - amount
+}
+
+watch(
+  () => [formData.projectId, formData.amount, projectList.value],
+  () => {
+    syncBudgetInfo()
+  },
+  { immediate: true, deep: true }
+)
+
 const canApproveRow = (row) => {
   if (!canReviewFundEntry.value || !row) {
     return false
@@ -604,7 +655,7 @@ const canApproveRow = (row) => {
     return row.status === 'pending'
   }
   if (isFinanceReviewer.value) {
-    return row.status === 'reviewing'
+    return ['pending', 'reviewing'].includes(row.status)
   }
   return false
 }
@@ -647,7 +698,7 @@ const fetchProjects = async () => {
       const list = Array.isArray(response.data) ? response.data : (response.data?.list || response.data || [])
       projectList.value = list
         .filter(p => p && p.id && p.status !== 'archived' && p.status !== 'terminated')
-        .map(p => ({ id: String(p.id), name: p.name || p.projectName || '未命名项目' }))
+        .map(normalizeProjectOption)
     }
   } catch (error) {
     console.error('获取项目列表失败:', error)
@@ -739,7 +790,7 @@ const handleEdit = (row) => {
   }
   Object.assign(formData, {
     id: row.id,
-    projectId: row.projectId,
+    projectId: row.projectId != null ? String(row.projectId) : '',
     category: normalizeExpenseCategory(row.category, row.category || ''),
     amount: row.amount,
     expenseDate: row.expenseDate,
@@ -885,10 +936,8 @@ const handleReviewSubmit = async () => {
 }
 
 const handleProjectChange = (projectId) => {
-  // 获取项目预算信息
-  budgetInfo.show = true
-  budgetInfo.balance = 100000 // 模拟数据
-  budgetInfo.afterBalance = budgetInfo.balance - formData.amount
+  formData.projectId = projectId != null ? String(projectId) : ''
+  syncBudgetInfo()
 }
 
 const handleUploadSuccess = (response, file, fileList) => {
@@ -919,6 +968,8 @@ const resetForm = () => {
   formData.attachments = []
   formData.remark = ''
   budgetInfo.show = false
+  budgetInfo.balance = 0
+  budgetInfo.afterBalance = 0
 }
 
 const getStatusType = (status) => {

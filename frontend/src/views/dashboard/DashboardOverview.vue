@@ -337,7 +337,7 @@ const roleView = computed(() => {
       ],
       cards: [
         {
-          label: '我可见项目',
+          label: '我的项目',
           valueKey: 'totalProjects',
           trendKey: 'projectsTrend',
           unit: '项',
@@ -347,7 +347,7 @@ const roleView = computed(() => {
           path: 'project/list'
         },
         {
-          label: '我可见经费',
+          label: '我的项目经费',
           valueKey: 'totalFund',
           trendKey: 'fundTrend',
           unit: '万元',

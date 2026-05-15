@@ -341,7 +341,8 @@ import {
 const dictStore = useDictStore()
 const userStore = useUserStore()
 const permStore = usePermissionStore()
-const canReviewFundEntry = computed(() => permStore.canReviewFund)
+const canApproveReimbursement = computed(() => permStore.fundReimbursementReview)
+const canReviewFundEntry = canApproveReimbursement
 const isDepartmentReviewer = computed(() => userStore.userRole === 'department_head')
 const isFinanceReviewer = computed(() => userStore.userRole === 'finance_staff')
 
@@ -536,20 +537,20 @@ const isImage = (filename) => {
 }
 
 const canApproveRow = (row) => {
-  if (!canReviewFundEntry.value || !row) {
+  if (!canApproveReimbursement.value || !row) {
     return false
   }
   if (isDepartmentReviewer.value) {
     return row.status === 'pending'
   }
   if (isFinanceReviewer.value) {
-    return row.status === 'reviewing'
+    return ['pending', 'reviewing'].includes(row.status)
   }
   return false
 }
 
 const canPayRow = (row) => {
-  return Boolean(canReviewFundEntry.value && isFinanceReviewer.value && row?.status === 'approved')
+  return Boolean(canApproveReimbursement.value && isFinanceReviewer.value && row?.status === 'approved')
 }
 
 const canSelect = (row) => {
@@ -721,7 +722,7 @@ const handlePayFromDetail = () => {
 
 // 批量通过
 const handleBatchApprove = () => {
-  if (!canReviewFundEntry.value) {
+  if (!canApproveReimbursement.value) {
     ElMessage.warning('当前角色无权批量审批报销')
     return
   }
@@ -760,7 +761,7 @@ const handleBatchApprove = () => {
 
 // 提交审批
 const submitApprove = async () => {
-  if (!canReviewFundEntry.value) {
+  if (!canApproveReimbursement.value) {
     ElMessage.warning('当前角色无权审批报销')
     return
   }

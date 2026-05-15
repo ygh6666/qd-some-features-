@@ -45,8 +45,22 @@
         <el-table-column label="操作" width="250" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleView(row)">查看</el-button>
-            <el-button link type="success" @click="handleAccept(row)" v-if="row.status === 'pending' || row.status === 'reviewing'">通过验收</el-button>
-            <el-button link type="danger" @click="handleReject(row)" v-if="row.status === 'pending' || row.status === 'reviewing'">不通过</el-button>
+            <el-button
+              v-if="permStore.canReviewProjectLifecycle && (row.status === 'pending' || row.status === 'reviewing')"
+              link
+              type="success"
+              @click="handleAccept(row)"
+            >
+              通过验收
+            </el-button>
+            <el-button
+              v-if="permStore.canReviewProjectLifecycle && (row.status === 'pending' || row.status === 'reviewing')"
+              link
+              type="danger"
+              @click="handleReject(row)"
+            >
+              不通过
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -63,7 +77,6 @@
       />
     </el-card>
 
-    <!-- 验收弹窗 -->
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px" destroy-on-close>
       <el-form :model="reviewForm" label-width="100px" ref="reviewFormRef" :rules="reviewRules">
         <el-form-item label="验收评分" prop="score">
@@ -73,7 +86,7 @@
           <el-input v-model="reviewForm.comment" type="textarea" :rows="4" placeholder="请输入验收意见" />
         </el-form-item>
         <el-form-item label="成果评价" prop="achievementEval">
-          <el-input v-model="reviewForm.achievementEval" type="textarea" :rows="3" placeholder="请评价项目研究成果" />
+          <el-input v-model="reviewForm.achievementEval" type="textarea" :rows="3" placeholder="请输入项目成果评价" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -82,7 +95,6 @@
       </template>
     </el-dialog>
 
-    <!-- 详情弹窗 -->
     <el-dialog v-model="detailVisible" title="结题详情" width="750px" destroy-on-close>
       <el-descriptions :column="2" border v-if="currentRow">
         <el-descriptions-item label="项目编号">{{ currentRow.projectCode }}</el-descriptions-item>
@@ -93,7 +105,9 @@
         <el-descriptions-item label="验收状态">{{ statusTextMap[currentRow.status] }}</el-descriptions-item>
         <el-descriptions-item label="研究目标完成情况" :span="2">{{ currentRow.objectiveCompletion }}</el-descriptions-item>
         <el-descriptions-item label="主要研究成果" :span="2">{{ currentRow.achievements }}</el-descriptions-item>
-        <el-descriptions-item label="经费使用情况" :span="2">总预算 {{ currentRow.budget }} 万元，实际支出 {{ currentRow.spent }} 万元</el-descriptions-item>
+        <el-descriptions-item label="经费使用情况" :span="2">
+          总预算{{ currentRow.budget }}万元，实际支出{{ currentRow.spent }}万元
+        </el-descriptions-item>
         <el-descriptions-item label="验收意见" :span="2" v-if="currentRow.reviewComment">{{ currentRow.reviewComment }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
@@ -108,6 +122,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { getFinishAcceptanceList, reviewProjectFinish } from '@/api/project'
+import { usePermissionStore } from '@/store/permission'
 
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -116,11 +131,12 @@ const dialogTitle = ref('')
 const reviewAction = ref('')
 const currentRow = ref(null)
 const reviewFormRef = ref(null)
+const permStore = usePermissionStore()
 const statusTextMap = { pending: '待验收', reviewing: '验收中', approved: '已通过', rejected: '未通过' }
 
 const reviewForm = reactive({ score: 0, comment: '', achievementEval: '' })
 const reviewRules = {
-  score: [{ required: true, message: '请评分', trigger: 'change' }],
+  score: [{ required: true, message: '请选择评分', trigger: 'change' }],
   comment: [{ required: true, message: '请输入验收意见', trigger: 'blur' }]
 }
 
@@ -149,11 +165,26 @@ const loadData = async () => {
   }
 }
 
-const handleSearch = () => { pagination.page = 1; loadData() }
-const handleReset = () => { Object.assign(searchForm, { projectName: '', status: '' }); handleSearch() }
-const handleView = (row) => { currentRow.value = row; detailVisible.value = true }
+const handleSearch = () => {
+  pagination.page = 1
+  loadData()
+}
+
+const handleReset = () => {
+  Object.assign(searchForm, { projectName: '', status: '' })
+  handleSearch()
+}
+
+const handleView = (row) => {
+  currentRow.value = row
+  detailVisible.value = true
+}
 
 const handleAccept = (row) => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   currentRow.value = row
   dialogTitle.value = '验收通过'
   reviewAction.value = 'approved'
@@ -162,6 +193,10 @@ const handleAccept = (row) => {
 }
 
 const handleReject = (row) => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   currentRow.value = row
   dialogTitle.value = '验收不通过'
   reviewAction.value = 'rejected'
@@ -170,6 +205,10 @@ const handleReject = (row) => {
 }
 
 const submitReview = async () => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   try {
     await reviewFormRef.value.validate()
     const res = await reviewProjectFinish(currentRow.value.id, {
@@ -179,7 +218,7 @@ const submitReview = async () => {
       achievementEval: reviewForm.achievementEval
     })
     if (res.code === 200) {
-      ElMessage.success(reviewAction.value === 'approved' ? '验收通过' : '验收不通过，已退回')
+      ElMessage.success(reviewAction.value === 'approved' ? '验收通过' : '已驳回')
       dialogVisible.value = false
       loadData()
     }
@@ -190,7 +229,9 @@ const submitReview = async () => {
   }
 }
 
-onMounted(() => { loadData() })
+onMounted(() => {
+  loadData()
+})
 </script>
 
 <style scoped>

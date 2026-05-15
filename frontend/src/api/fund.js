@@ -575,3 +575,13 @@ export function getFundSources() {
     method: 'get'
   })
 }
+
+// 鑾峰彇鍚勯」鐩骇鍒粡璐瑰垎甯?
+export function getFundByProjectLevel(params) {
+  return request({
+    url: '/fund/by-project-level',
+    method: 'get',
+    params,
+    silent: true
+  })
+}

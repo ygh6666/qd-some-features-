@@ -332,6 +332,55 @@ public class FundServiceImpl implements FundService {
     }
 
     @Override
+    public List<Map<String, Object>> getFundByProjectLevel(Map<String, String> queryParams) {
+        assertFundReadPermission();
+        Integer year = parseNullableInt(queryParams.get("year"));
+        String keyword = trimToNull(queryParams.get("keyword"));
+        String departmentFilter = trimToNull(queryParams.get("department"));
+
+        List<ProjProject> projects = projProjectRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
+                .filter(this::canReadProject)
+                .filter(project -> !StringUtils.hasText(departmentFilter) || departmentFilter.equals(project.getDepartment()))
+                .filter(project -> year == null || year.equals(resolveProjectYear(project)))
+                .filter(project -> !StringUtils.hasText(keyword)
+                        || containsIgnoreCase(project.getName(), keyword)
+                        || containsIgnoreCase(project.getCode(), keyword)
+                        || containsIgnoreCase(project.getLeader(), keyword))
+                .toList();
+
+        Map<String, List<ProjProject>> grouped = projects.stream()
+                .collect(Collectors.groupingBy(project -> defaultIfBlank(project.getLevel(), "other"),
+                        LinkedHashMap::new, Collectors.toList()));
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map.Entry<String, List<ProjProject>> entry : grouped.entrySet()) {
+            BigDecimal budget = ZERO;
+            BigDecimal arrival = ZERO;
+            BigDecimal expense = ZERO;
+            for (ProjProject project : entry.getValue()) {
+                budget = budget.add(resolveProjectBudget(project));
+                arrival = arrival.add(resolveProjectArrival(project));
+                expense = expense.add(resolveProjectExpense(project));
+            }
+
+            String level = entry.getKey();
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("level", level);
+            map.put("levelName", getProjectLevelLabel(level));
+            map.put("label", getProjectLevelLabel(level));
+            map.put("count", entry.getValue().size());
+            map.put("budget", budget);
+            map.put("arrival", arrival);
+            map.put("expense", expense);
+            map.put("usageRate", calcRate(expense, budget));
+            result.add(map);
+        }
+        result.sort((a, b) -> defaultDecimal((BigDecimal) b.get("budget"))
+                .compareTo(defaultDecimal((BigDecimal) a.get("budget"))));
+        return result;
+    }
+
+    @Override
     public Map<String, Object> listBudget(Map<String, String> queryParams) {
         assertFundReadPermission();
         bootstrapBudgetsFromProjectsIfEmpty();
@@ -1218,8 +1267,8 @@ public class FundServiceImpl implements FundService {
                 }
                 reimbursement.setStatus("reviewing");
             } else if (FUND_FINAL_REVIEW_ROLES.contains(role)) {
-                if (!"reviewing".equals(currentStatus)) {
-                    throw new BizException(400, "Finance can only approve reimbursement in reviewing status");
+                if (!"pending".equals(currentStatus) && !"reviewing".equals(currentStatus)) {
+                    throw new BizException(400, "Finance can only approve reimbursement in pending or reviewing status");
                 }
                 reimbursement.setStatus("approved");
             } else {
@@ -1229,8 +1278,8 @@ public class FundServiceImpl implements FundService {
             if (ROLE_DEPARTMENT_HEAD.equals(role) && !"pending".equals(currentStatus)) {
                 throw new BizException(400, "Department head can only reject pending reimbursement");
             }
-            if (FUND_FINAL_REVIEW_ROLES.contains(role) && !"reviewing".equals(currentStatus)) {
-                throw new BizException(400, "Finance can only reject reimbursement in reviewing status");
+            if (FUND_FINAL_REVIEW_ROLES.contains(role) && !"pending".equals(currentStatus) && !"reviewing".equals(currentStatus)) {
+                throw new BizException(400, "Finance can only reject reimbursement in pending or reviewing status");
             }
             reimbursement.setStatus("rejected");
         } else if ("paid".equals(result)) {
@@ -1265,7 +1314,7 @@ public class FundServiceImpl implements FundService {
             if ("department_head".equals(currentRole())) {
                 merged.put("status", "pending");
             } else if (FUND_FINAL_REVIEW_ROLES.contains(currentRole())) {
-                merged.put("status", "reviewing");
+                merged.put("status", "pending");
             } else {
                 merged.put("status", "pending");
             }
@@ -2228,13 +2277,13 @@ public class FundServiceImpl implements FundService {
     @Override
     public List<Map<String, Object>> getExpenseCategories() {
         assertFundReadPermission();
-        return loadFundDictOptions("fund_expense_category", defaultExpenseCategoryOptions());
+        return loadFundDictOptions(defaultExpenseCategoryOptions(), "fund_subject", "fund_expense_category");
     }
 
     @Override
     public List<Map<String, Object>> getFundSources() {
         assertFundReadPermission();
-        return loadFundDictOptions("fund_source", defaultFundSourceOptions());
+        return loadFundDictOptions(defaultFundSourceOptions(), "fund_source");
     }
 
     private FundBudget getBudgetOrThrow(Long id) {
@@ -3689,9 +3738,12 @@ public class FundServiceImpl implements FundService {
         };
     }
 
-    private List<Map<String, Object>> loadFundDictOptions(String dictCode, List<Map<String, Object>> defaults) {
-        Optional<SysDictType> dictType = sysDictTypeRepository.findByCodeAndDeletedFalseAndStatus(dictCode, 1);
-        if (dictType.isPresent()) {
+    private List<Map<String, Object>> loadFundDictOptions(List<Map<String, Object>> defaults, String... dictCodes) {
+        for (String dictCode : dictCodes) {
+            Optional<SysDictType> dictType = sysDictTypeRepository.findByCodeAndDeletedFalseAndStatus(dictCode, 1);
+            if (dictType.isEmpty()) {
+                continue;
+            }
             List<SysDictData> dictData = sysDictDataRepository.findByDictTypeIdAndDeletedFalseAndStatusOrderBySortAscIdAsc(dictType.get().getId(), 1);
             if (!dictData.isEmpty()) {
                 return dictData.stream()
@@ -3731,6 +3783,16 @@ public class FundServiceImpl implements FundService {
         );
     }
 
+    private List<Map<String, Object>> defaultProjectLevelOptions() {
+        return List.of(
+                typeMap("国家级", "national"),
+                typeMap("省级", "provincial"),
+                typeMap("市级", "municipal"),
+                typeMap("院级", "hospital"),
+                typeMap("其他", "other")
+        );
+    }
+
     private Map<String, String> toOptionLabelMap(List<Map<String, Object>> options) {
         Map<String, String> map = new LinkedHashMap<>();
         for (Map<String, Object> option : options) {
@@ -3757,6 +3819,15 @@ public class FundServiceImpl implements FundService {
             return value;
         }
         return toOptionLabelMap(getFundSources()).getOrDefault(normalized, normalized);
+    }
+
+    private String getProjectLevelLabel(String value) {
+        String normalized = normalizeProjectLevel(value);
+        if (!StringUtils.hasText(normalized)) {
+            return value;
+        }
+        return toOptionLabelMap(loadFundDictOptions(defaultProjectLevelOptions(), "project_level"))
+                .getOrDefault(normalized, normalized);
     }
 
     private String normalizeExpenseCategory(String value) {
@@ -3793,6 +3864,21 @@ public class FundServiceImpl implements FundService {
             case "hospital", "医院自筹" -> "hospital";
             case "horizontal", "横向合作" -> "horizontal";
             case "other", "其他" -> "other";
+            default -> raw;
+        };
+    }
+
+    private String normalizeProjectLevel(String value) {
+        String raw = trimToNull(value);
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        return switch (raw.toLowerCase(Locale.ROOT)) {
+            case "national", "国家级", "鍥藉绾?" -> "national";
+            case "provincial", "省级", "鐪佺骇" -> "provincial";
+            case "municipal", "市级", "甯傜骇" -> "municipal";
+            case "hospital", "院级", "闄㈢骇" -> "hospital";
+            case "other", "其他", "鍏朵粬" -> "other";
             default -> raw;
         };
     }

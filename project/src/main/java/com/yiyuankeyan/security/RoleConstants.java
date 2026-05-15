@@ -43,7 +43,9 @@ public final class RoleConstants {
     public static final Set<String> PROJECT_REPORT_SUBMIT =
             Set.of(RESEARCHER);
     public static final Set<String> PROJECT_REPORT_REVIEW =
-            Set.of(RESEARCH_MANAGER, DEPARTMENT_HEAD);
+            Set.of(RESEARCH_MANAGER);
+    public static final Set<String> PROJECT_LIFECYCLE_REVIEW =
+            Set.of(RESEARCH_MANAGER);
     public static final Set<String> PROJECT_DOCUMENT_MANAGE =
             Set.of(ADMIN, RESEARCH_MANAGER, DEPARTMENT_HEAD, RESEARCHER);
     public static final Set<String> PROJECT_MEMBER_MANAGE =
@@ -114,6 +116,26 @@ public final class RoleConstants {
             Set.of(ADMIN, RESEARCH_MANAGER, ETHICS_COMMITTEE);
     public static final Set<String> ETHICS_FILE_UPLOAD =
             Set.of(DEPARTMENT_HEAD, RESEARCHER, ETHICS_COMMITTEE);
+
+    // ======================== Ethics sub-roles ========================
+    // Only enforced when the primary role is ETHICS_COMMITTEE.
+    // Admin and research_manager bypass sub-role checks.
+    public static final String ETHICS_SUB_CHAIRMAN = "chairman";
+    public static final String ETHICS_SUB_VICE_CHAIRMAN = "vice_chairman";
+    public static final String ETHICS_SUB_SECRETARY = "secretary";
+    public static final String ETHICS_SUB_MEMBER = "member";
+
+    // Secretary: precheck + assignment operations
+    public static final Set<String> ETHICS_SUB_SECRETARY_ACTIONS =
+            Set.of(ETHICS_SUB_SECRETARY);
+
+    // Member: review task operations
+    public static final Set<String> ETHICS_SUB_REVIEWER_ACTIONS =
+            Set.of(ETHICS_SUB_MEMBER);
+
+    // Chairman / vice-chairman: decision and certificate operations
+    public static final Set<String> ETHICS_SUB_DECISION_MAKER_ACTIONS =
+            Set.of(ETHICS_SUB_CHAIRMAN, ETHICS_SUB_VICE_CHAIRMAN);
 
     // ======================== System ========================
     public static final Set<String> SYSTEM_ADMIN =

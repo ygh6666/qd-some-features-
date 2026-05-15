@@ -105,7 +105,7 @@
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleView(row)">详情</el-button>
-            <el-button v-if="canSendRemind" link type="warning" @click="handleRemind(row)">催办</el-button>
+            <el-button v-if="canSendRemind && !isResearcher" link type="warning" @click="handleRemind(row)">催办</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -193,6 +193,8 @@ const handleView = (row) => {
 const canSendRemind = computed(() =>
   ['researcher', 'department_head', 'research_manager'].includes(userStore.userRole)
 )
+
+const isResearcher = computed(() => userStore.userRole === 'researcher')
 
 const handleRemind = async (row) => {
   try {

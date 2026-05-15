@@ -46,6 +46,12 @@ public class FundController {
         return ApiResponse.success(fundService.getFundByProjectType(queryParams));
     }
 
+    @GetMapping("/by-project-level")
+    @RequireRole({"admin", "research_manager", "finance_staff", "department_head", "researcher"})
+    public ApiResponse<List<Map<String, Object>>> byProjectLevel(@RequestParam Map<String, String> queryParams) {
+        return ApiResponse.success(fundService.getFundByProjectLevel(queryParams));
+    }
+
     @GetMapping("/budget/list")
     @RequireRole({"admin", "research_manager", "finance_staff", "department_head", "researcher"})
     public ApiResponse<Map<String, Object>> budgetList(@RequestParam Map<String, String> queryParams) {

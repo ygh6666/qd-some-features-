@@ -49,7 +49,7 @@
                   <span>经费管理</span>
                 </div>
               </template>
-              <p>预算编制、经费到账、报销管理（申请/审批/支付/冲销）</p>
+              <p>预算编制、经费到账、报销管理</p>
             </el-card>
           </el-col>
           <el-col :span="8">

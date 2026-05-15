@@ -56,8 +56,22 @@
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleView(row)">查看</el-button>
-            <el-button link type="success" @click="handleApprove(row)" v-if="row.status === 'pending'">通过</el-button>
-            <el-button link type="danger" @click="handleReject(row)" v-if="row.status === 'pending'">驳回</el-button>
+            <el-button
+              v-if="permStore.canReviewProjectLifecycle && row.status === 'pending'"
+              link
+              type="success"
+              @click="handleApprove(row)"
+            >
+              通过
+            </el-button>
+            <el-button
+              v-if="permStore.canReviewProjectLifecycle && row.status === 'pending'"
+              link
+              type="danger"
+              @click="handleReject(row)"
+            >
+              驳回
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -74,7 +88,6 @@
       />
     </el-card>
 
-    <!-- 审批弹窗 -->
     <el-dialog v-model="approvalDialogVisible" :title="approvalTitle" width="500px" destroy-on-close>
       <el-form :model="approvalForm" label-width="100px">
         <el-form-item label="审批意见">
@@ -87,17 +100,20 @@
       </template>
     </el-dialog>
 
-    <!-- 详情弹窗 -->
     <el-dialog v-model="detailDialogVisible" title="变更详情" width="700px" destroy-on-close>
       <el-descriptions :column="2" border v-if="currentRow">
         <el-descriptions-item label="项目名称" :span="2">{{ currentRow.projectName }}</el-descriptions-item>
         <el-descriptions-item label="变更类型">{{ getChangeTypeText(currentRow.changeType) }}</el-descriptions-item>
         <el-descriptions-item label="申请人">{{ currentRow.applicant }}</el-descriptions-item>
         <el-descriptions-item label="申请日期">{{ currentRow.applyDate }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ currentRow.status === 'pending' ? '待审批' : currentRow.status === 'approved' ? '已通过' : '已驳回' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          {{ currentRow.status === 'pending' ? '待审批' : currentRow.status === 'approved' ? '已通过' : '已驳回' }}
+        </el-descriptions-item>
         <el-descriptions-item label="变更原因" :span="2">{{ currentRow.reason }}</el-descriptions-item>
         <el-descriptions-item label="影响分析" :span="2">{{ currentRow.impact }}</el-descriptions-item>
-        <el-descriptions-item label="审批意见" :span="2" v-if="currentRow.reviewComment">{{ currentRow.reviewComment }}</el-descriptions-item>
+        <el-descriptions-item label="审批意见" :span="2" v-if="currentRow.reviewComment">
+          {{ currentRow.reviewComment }}
+        </el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button @click="detailDialogVisible = false">关闭</el-button>
@@ -108,9 +124,10 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { getChangeApprovalList, reviewProjectChange } from '@/api/project'
+import { usePermissionStore } from '@/store/permission'
 
 const loading = ref(false)
 const approvalDialogVisible = ref(false)
@@ -119,18 +136,31 @@ const approvalTitle = ref('')
 const approvalAction = ref('')
 const currentRow = ref(null)
 const approvalForm = reactive({ comment: '' })
+const permStore = usePermissionStore()
 
 const searchForm = reactive({ projectName: '', changeType: '', status: '' })
 const pagination = reactive({ page: 1, size: 10, total: 0 })
 const tableData = ref([])
 
 const getChangeTypeText = (type) => {
-  const map = { personnel: '人员变更', budget: '预算调整', content: '内容调整', extension: '项目延期', other: '其他变更' }
-  return map[type] || type
+  const map = {
+    personnel: '人员变更',
+    budget: '预算调整',
+    content: '研究内容调整',
+    extension: '项目延期',
+    other: '其他变更'
+  }
+  return map[type] || type || '-'
 }
 
 const getChangeTypeTag = (type) => {
-  const map = { personnel: 'primary', budget: 'warning', content: 'success', extension: 'info', other: '' }
+  const map = {
+    personnel: 'primary',
+    budget: 'warning',
+    content: 'success',
+    extension: 'info',
+    other: ''
+  }
   return map[type] || 'info'
 }
 
@@ -145,22 +175,37 @@ const loadData = async () => {
       pageSize: pagination.size
     })
     if (response.code === 200) {
-      tableData.value = response.data.list || []
+      tableData.value = response.data.list || response.data.records || []
       pagination.total = response.data.total || 0
     }
   } catch (error) {
     console.error('获取变更审批列表失败:', error)
+    ElMessage.error('获取变更审批列表失败')
   } finally {
     loading.value = false
   }
 }
 
-const handleSearch = () => { pagination.page = 1; loadData() }
-const handleReset = () => { Object.assign(searchForm, { projectName: '', changeType: '', status: '' }); handleSearch() }
+const handleSearch = () => {
+  pagination.page = 1
+  loadData()
+}
 
-const handleView = (row) => { currentRow.value = row; detailDialogVisible.value = true }
+const handleReset = () => {
+  Object.assign(searchForm, { projectName: '', changeType: '', status: '' })
+  handleSearch()
+}
+
+const handleView = (row) => {
+  currentRow.value = row
+  detailDialogVisible.value = true
+}
 
 const handleApprove = (row) => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   currentRow.value = row
   approvalTitle.value = '审批通过'
   approvalAction.value = 'approved'
@@ -169,6 +214,10 @@ const handleApprove = (row) => {
 }
 
 const handleReject = (row) => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   currentRow.value = row
   approvalTitle.value = '审批驳回'
   approvalAction.value = 'rejected'
@@ -177,6 +226,10 @@ const handleReject = (row) => {
 }
 
 const submitApproval = async () => {
+  if (!permStore.canReviewProjectLifecycle) {
+    ElMessage.warning('当前角色无权审核')
+    return
+  }
   if (!approvalForm.comment) {
     ElMessage.warning('请输入审批意见')
     return
@@ -197,7 +250,9 @@ const submitApproval = async () => {
   }
 }
 
-onMounted(() => { loadData() })
+onMounted(() => {
+  loadData()
+})
 </script>
 
 <style scoped>

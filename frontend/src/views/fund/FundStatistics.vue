@@ -103,7 +103,7 @@
               <span>经费分布情况</span>
               <el-radio-group v-model="distributionType" size="small" @change="handleDistributionTypeChange">
                 <el-radio-button value="department">按科室</el-radio-button>
-                <el-radio-button value="projectType">按项目类型</el-radio-button>
+                <el-radio-button value="projectLevel">按项目级别</el-radio-button>
               </el-radio-group>
             </div>
           </template>
@@ -383,7 +383,7 @@ import VChart from 'vue-echarts'
 import {
   getFundStatistics,
   getFundTrend,
-  getFundByProjectType,
+  getFundByProjectLevel,
   getDepartmentFundStatistics,
   getPersonFundStatistics,
   getProjectFundStatistics,
@@ -464,7 +464,7 @@ const distributionData = ref([])
 const expenseData = ref([])
 const executionData = ref([])
 
-const projectTypeLabelMap = Object.fromEntries(
+const projectLevelLabelMap = Object.fromEntries(
   DEFAULT_PROJECT_LEVEL_OPTIONS.map(item => [item.value, item.label])
 )
 
@@ -487,7 +487,7 @@ const formatMoney = (value) => {
 }
 
 const getCategoryLabel = (value) => getExpenseCategoryLabel(value, expenseCategoryOptions.value)
-const getProjectTypeLabel = (value) => projectTypeLabelMap[value] || value || '-'
+const getProjectLevelLabel = (value) => projectLevelLabelMap[value] || value || '-'
 
 const buildQueryParams = () => {
   if (!Array.isArray(dateRange.value) || dateRange.value.length !== 2) {
@@ -598,8 +598,8 @@ const buildExpenseCategoryData = (rows = []) => {
   return Array.from(categoryTotals.values()).sort((left, right) => right.value - left.value)
 }
 
-const buildProjectTypeDistributionData = async () => {
-  const response = await getFundByProjectType(buildQueryParams())
+const buildProjectLevelDistributionData = async () => {
+  const response = await getFundByProjectLevel(buildQueryParams())
   if (response.code !== 200 || !response.data) {
     distributionData.value = []
     return
@@ -607,7 +607,7 @@ const buildProjectTypeDistributionData = async () => {
   const rows = Array.isArray(response.data) ? response.data : []
   distributionData.value = rows
     .map(row => ({
-      name: getProjectTypeLabel(row.type || row.label),
+      name: getProjectLevelLabel(row.level || row.levelName || row.label || row.type),
       value: toNumber(row.budget)
     }))
     .filter(item => item.name && item.value > 0)
@@ -693,7 +693,7 @@ const loadDistributionData = async () => {
     return
   }
   try {
-    await buildProjectTypeDistributionData()
+    await buildProjectLevelDistributionData()
   } catch (error) {
     console.error('获取经费分布数据失败:', error)
     distributionData.value = []

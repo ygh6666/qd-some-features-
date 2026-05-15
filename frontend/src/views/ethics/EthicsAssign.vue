@@ -85,7 +85,7 @@
       <template #header>
         <div class="card-header">
           <span>任务分配列表（仅显示预审通过的申请）</span>
-          <el-button v-if="canDispatch" type="primary" size="small" @click="handleBatchAssign" :disabled="!selectedRows.length">
+<el-button v-if="canOperateAssign" type="primary" size="small" @click="handleBatchAssign" :disabled="!selectedRows.length">
             批量分配
           </el-button>
         </div>
@@ -104,8 +104,8 @@
         </el-table-column>
         <el-table-column prop="reviewMethod" label="审查方式" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.reviewMethod === 'meeting' ? 'warning' : 'success'" size="small">
-              {{ row.reviewMethod === 'meeting' ? '会议审查' : '简易审查' }}
+            <el-tag :type="getReviewMethodTag(row.reviewMethod)" size="small">
+              {{ getReviewMethodText(row.reviewMethod) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -140,7 +140,7 @@
             <span v-else class="no-assign">未分配</span>
           </template>
         </el-table-column>
-        <el-table-column v-if="canDispatch" label="操作" width="120" fixed="right">
+<el-table-column v-if="canOperateAssign" label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleAssign(row)">
               {{ row.assignStatus === 'assigned' ? '重新分配' : '分配' }}
@@ -196,12 +196,14 @@
       <div class="assign-info" v-if="currentApplication">
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="申请编号">{{ currentApplication.applicationNo }}</el-descriptions-item>
-          <el-descriptions-item label="审查方式">
-            {{ currentApplication.reviewMethod === 'meeting' ? '会议审查' : '简易审查' }}
-          </el-descriptions-item>
           <el-descriptions-item label="项目名称" :span="2">{{ currentApplication.projectName }}</el-descriptions-item>
           <el-descriptions-item label="风险等级">
             <el-tag :type="getRiskTag(currentApplication.riskLevel)" size="small">{{ getRiskText(currentApplication.riskLevel) }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="审查方式">
+            <el-tag :type="getReviewMethodTag(assignForm.reviewMethod)" size="small">
+              {{ getReviewMethodText(assignForm.reviewMethod) }}
+            </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="需审查决议">
             <el-tag :type="currentApplication.needDecision ? 'danger' : 'info'" size="small">
@@ -230,6 +232,12 @@
 
       <div class="assign-form">
         <el-form :model="assignForm" label-width="120px">
+          <el-form-item label="审查方式">
+            <el-radio-group v-model="assignForm.reviewMethod">
+              <el-radio value="meeting">会议审查</el-radio>
+              <el-radio value="expedited">简易审查</el-radio>
+            </el-radio-group>
+          </el-form-item>
 
           <el-form-item label="主审委员" v-if="assignForm.reviewMethod === 'meeting'">
             <el-select v-model="assignForm.primaryReviewer" placeholder="请选择主审委员" style="width: 100%">
@@ -277,9 +285,15 @@
             <el-date-picker v-model="assignForm.deadline" type="date" placeholder="选择截止日期" style="width: 100%" />
           </el-form-item>
 
-          <el-form-item label="备注">
-            <el-input v-model="assignForm.remark" type="textarea" :rows="2" placeholder="请输入备注" />
+          <el-form-item label="审查说明">
+            <el-input
+              v-model="assignForm.remark"
+              type="textarea"
+              :rows="2"
+              placeholder="请输入备注，或说明该审查方式的安排依据"
+            />
           </el-form-item>
+
         </el-form>
       </div>
 
@@ -292,15 +306,17 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, Clock, Check, Stamp, Document } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
 import { useEthicsStore } from '@/store/ethics'
 import { useUserStore } from '@/store/user'
-import { getAssignList, assignReviewTask, batchAssignTasks, getReviewerWorkload } from '@/api/ethics'
+import { getApplicationDetail, getAssignList, assignReviewTask, batchAssignTasks, getReviewerWorkload } from '@/api/ethics'
 
 const ethicsStore = useEthicsStore()
 const userStore = useUserStore()
+const route = useRoute()
 const assignDialogVisible = ref(false)
 const currentApplication = ref(null)
 const selectedRows = ref([])
@@ -339,6 +355,16 @@ const reviewerWorkload = ref([])
 
 const availableReviewers = computed(() => reviewerWorkload.value.filter(r => r.status === 'available'))
 const canDispatch = computed(() => userStore.hasRole('ethics_committee'))
+const canOperateAssign = computed(() => {
+  if (userStore.hasRole('admin') || userStore.hasRole('research_manager')) {
+    return true
+  }
+  if (!canDispatch.value) {
+    return false
+  }
+  const subRole = String(userStore.ethicsSubRole || '').toLowerCase()
+  return subRole === 'ethics_secretary' || subRole === 'secretary'
+})
 
 const filteredAssignList = computed(() => {
   return assignList.value.filter(item => {
@@ -397,6 +423,18 @@ const getReviewTypeText = (type) => {
   return map[type] || type
 }
 
+const getReviewMethodTag = (method) => {
+  if (method === 'meeting') return 'warning'
+  if (method === 'expedited') return 'success'
+  return 'info'
+}
+
+const getReviewMethodText = (method) => {
+  if (method === 'meeting') return '会议审查'
+  if (method === 'expedited') return '简易审查'
+  return '待选择'
+}
+
 const getRiskTag = (level) => {
   const map = { high: 'danger', medium: 'warning', low: 'success' }
   return map[level] || 'info'
@@ -430,13 +468,13 @@ const handleReset = () => {
 const handleSelectionChange = (rows) => { selectedRows.value = rows }
 
 const handleAssign = (row) => {
-  if (!canDispatch.value) {
+  if (!canOperateAssign.value) {
     ElMessage.warning('当前角色仅可查看，无法执行任务分配')
     return
   }
   currentApplication.value = row
   Object.assign(assignForm, {
-    reviewMethod: row.reviewMethod || 'meeting',
+    reviewMethod: row.reviewMethod || (row.riskLevel === 'low' ? 'expedited' : 'meeting'),
     primaryReviewer: '',
     primaryReviewerId: null,
     secondaryReviewers: [],
@@ -450,8 +488,34 @@ const handleAssign = (row) => {
   assignDialogVisible.value = true
 }
 
+const openByRouteQuery = async () => {
+  const rawId = route.query?.applicationId
+  if (!rawId) {
+    return
+  }
+  const targetId = Number(rawId)
+  if (!Number.isFinite(targetId)) {
+    return
+  }
+
+  let target = assignList.value.find(item => Number(item.id) === targetId)
+  if (!target) {
+    try {
+      const res = await getApplicationDetail(targetId)
+      target = res.data || res
+    } catch (error) {
+      console.error('加载申请详情失败:', error)
+      return
+    }
+  }
+
+  if (target) {
+    handleAssign(target)
+  }
+}
+
 const handleBatchAssign = async () => {
-  if (!canDispatch.value) {
+  if (!canOperateAssign.value) {
     ElMessage.warning('当前角色仅可查看，无法执行批量分配')
     return
   }
@@ -468,7 +532,7 @@ const handleBatchAssign = async () => {
 }
 
 const handleSubmitAssign = async () => {
-  if (!canDispatch.value) {
+  if (!canOperateAssign.value) {
     ElMessage.warning('当前角色仅可查看，无法执行任务分配')
     return
   }
@@ -536,9 +600,13 @@ const handleSubmitAssign = async () => {
   }
 }
 
-onMounted(() => {
-  loadAssignList()
-  loadWorkload()
+onMounted(async () => {
+  await Promise.all([loadAssignList(), loadWorkload()])
+  await openByRouteQuery()
+})
+
+watch(() => route.query?.applicationId, () => {
+  openByRouteQuery()
 })
 </script>
 

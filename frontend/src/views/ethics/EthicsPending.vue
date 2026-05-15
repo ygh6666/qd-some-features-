@@ -240,12 +240,11 @@
           </el-form>
         </div>
 
-        <!-- 审查方式选择（预审通过时显示） -->
         <div class="section" v-if="precheckForm.result === 'passed'">
-          <h4 class="section-title">审查方式确定</h4>
+          <h4 class="section-title">风险评估</h4>
           <el-alert
-            title="请根据项目风险等级选择审查方式"
-            description="会议审查适用于风险较高或首次审查的项目，需项目负责人到会汇报并回答委员提问；简易审查适用于由委员单独进行伦理评审，适用于低风险或非实质性修改项目。"
+            title="审查方式将在任务分配时确定"
+            description="预审阶段仅记录项目风险等级和是否首次审查，具体采用会议审查还是简易审查由任务功能选择。"
             type="info"
             :closable="false"
             show-icon
@@ -253,7 +252,7 @@
           />
           <el-form :model="precheckForm" label-width="120px">
             <el-form-item label="项目风险等级">
-              <el-radio-group v-model="precheckForm.riskLevel" @change="handleRiskLevelChange">
+              <el-radio-group v-model="precheckForm.riskLevel">
                 <el-radio value="high">
                   <span class="risk-label">高风险</span>
                   <span class="risk-desc">涉及侵入性操作、药物试验、弱势群体等</span>
@@ -269,31 +268,10 @@
               </el-radio-group>
             </el-form-item>
             <el-form-item label="是否首次审查">
-              <el-radio-group v-model="precheckForm.isFirstReview" @change="handleFirstReviewChange">
+              <el-radio-group v-model="precheckForm.isFirstReview">
                 <el-radio :value="true">是（首次提交伦理审查）</el-radio>
                 <el-radio :value="false">否（已批准方案的修正/年度跟踪）</el-radio>
               </el-radio-group>
-            </el-form-item>
-            <el-form-item label="审查方式">
-              <el-radio-group v-model="precheckForm.reviewMethod">
-                <el-radio value="meeting">
-                  <div class="method-option">
-                    <span class="method-label">会议审查</span>
-                    <el-tag type="warning" size="small" v-if="recommendMeeting">推荐</el-tag>
-                  </div>
-                  <div class="method-desc">由伦理委员会全体会议审查，项目负责人需到会汇报并回答委员提问</div>
-                </el-radio>
-                <el-radio value="expedited">
-                  <div class="method-option">
-                    <span class="method-label">简易审查</span>
-                    <el-tag type="success" size="small" v-if="!recommendMeeting">推荐</el-tag>
-                  </div>
-                  <div class="method-desc">由一至两名委员主审，流程快捷，适用于低风险或非实质性修改项目</div>
-                </el-radio>
-              </el-radio-group>
-            </el-form-item>
-            <el-form-item label="方式选择说明">
-              <el-input v-model="precheckForm.methodReason" type="textarea" :rows="2" placeholder="请简要说明选择该审查方式的理由" />
             </el-form-item>
           </el-form>
         </div>
@@ -313,14 +291,26 @@
           <el-descriptions-item label="项目名称" :span="2">{{ currentApplication.projectName }}</el-descriptions-item>
         </el-descriptions>
       </div>
-      <div v-if="currentApplication" style="margin: 12px 0 16px 0; display: flex; align-items: center; gap: 8px;">
-        <span>审查方式：</span>
-        <el-tag :type="currentApplication.reviewMethod === 'meeting' ? 'warning' : 'success'" size="small">
-          {{ currentApplication.reviewMethod === 'meeting' ? '会议审查' : '简易审查' }}
-        </el-tag>
+      <div v-if="currentApplication" style="margin: 12px 0 16px 0;">
+        <el-alert
+          title="请在此处选择审查方式"
+          description="会议审查适用于高风险或首次审查项目，简易审查适用于低风险或非实质性修改项目。"
+          type="info"
+          :closable="false"
+          show-icon
+        />
+        
+        
+        
       </div>
       <div class="assign-form">
         <el-form :model="assignForm" label-width="120px">
+          <el-form-item label="审查方式">
+            <el-radio-group v-model="assignForm.reviewMethod">
+              <el-radio value="meeting">会议审查</el-radio>
+              <el-radio value="expedited">简易审查</el-radio>
+            </el-radio-group>
+          </el-form-item>
           <el-form-item label="主审委员" v-if="assignForm.reviewMethod === 'meeting'">
             <el-select v-model="assignForm.primaryReviewer" placeholder="请选择主审委员" style="width: 100%">
               <el-option v-for="r in reviewerOptions" :key="r.id" :label="`${r.name} (${r.title})`" :value="r.name" />
@@ -337,7 +327,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="备注">
-            <el-input v-model="assignForm.remark" type="textarea" :rows="2" placeholder="请输入备注" />
+            <el-input v-model="assignForm.remark" type="textarea" :rows="2" placeholder="请输入备注，或说明审查方式选择依据" />
           </el-form-item>
         </el-form>
       </div>
@@ -353,7 +343,7 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, Clock, View, Timer, Warning } from '@element-plus/icons-vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useEthicsStore } from '@/store/ethics'
 import { useUserStore, ROLES, ETHICS_SUB_ROLES } from '@/store/user'
 import { submitPrecheck, assignReviewTask, getCommitteeMembers } from '@/api/ethics'
@@ -361,6 +351,7 @@ import { submitPrecheck, assignReviewTask, getCommitteeMembers } from '@/api/eth
 const ethicsStore = useEthicsStore()
 const userStore = useUserStore()
 const route = useRoute()
+const router = useRouter()
 const detailDialogVisible = ref(false)
 const precheckDialogVisible = ref(false)
 const assignDialogVisible = ref(false)
@@ -390,43 +381,13 @@ const canManageReview = computed(() => {
     return false
   }
   const subRole = userStore.ethicsSubRole
-  if (!subRole) {
-    return true
-  }
-  return [
-    ETHICS_SUB_ROLES.SECRETARY,
-    ETHICS_SUB_ROLES.CHAIRMAN,
-    ETHICS_SUB_ROLES.VICE_CHAIRMAN
-  ].includes(subRole)
+  return subRole === ETHICS_SUB_ROLES.SECRETARY || subRole === 'secretary'
 })
 
 const canPrecheck = computed(() => canManageReview.value)
 const canAssign = computed(() => canManageReview.value)
 
-const precheckForm = reactive({ result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true, reviewMethod: 'meeting', methodReason: '' })
-
-// 根据风险等级和是否首次审查推荐审查方式
-const recommendMeeting = computed(() => {
-  if (precheckForm.riskLevel === 'high' || precheckForm.riskLevel === 'medium') return true
-  if (precheckForm.isFirstReview && precheckForm.riskLevel !== 'low') return true
-  return false
-})
-
-const handleRiskLevelChange = (val) => {
-  if (val === 'high' || val === 'medium') {
-    precheckForm.reviewMethod = 'meeting'
-  } else if (val === 'low' && !precheckForm.isFirstReview) {
-    precheckForm.reviewMethod = 'expedited'
-  }
-}
-
-const handleFirstReviewChange = (val) => {
-  if (val && precheckForm.riskLevel !== 'low') {
-    precheckForm.reviewMethod = 'meeting'
-  } else if (!val && precheckForm.riskLevel === 'low') {
-    precheckForm.reviewMethod = 'expedited'
-  }
-}
+const precheckForm = reactive({ result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true })
 
 const assignForm = reactive({
   reviewMethod: 'meeting',
@@ -538,7 +499,7 @@ const handlePrecheck = (row) => {
   }
   currentApplication.value = row
   detailDialogVisible.value = false
-  Object.assign(precheckForm, { result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true, reviewMethod: 'meeting', methodReason: '' })
+  Object.assign(precheckForm, { result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true })
   precheckDialogVisible.value = true
 }
 
@@ -547,9 +508,11 @@ const handleAssign = (row) => {
     ElMessage.warning('当前角色无权限执行分配')
     return
   }
-  currentApplication.value = row
-  Object.assign(assignForm, { reviewMethod: row.reviewMethod || 'meeting', primaryReviewer: '', secondaryReviewers: [], expeditedReviewer: '', remark: '' })
-  assignDialogVisible.value = true
+  const assignPath = route.path.replace(/\/pending$/, '/assign')
+  router.push({
+    path: assignPath,
+    query: { ...route.query, applicationId: row.id }
+  }).catch(() => {})
 }
 
 const handleSubmitPrecheck = async () => {
@@ -589,8 +552,6 @@ const handleSubmitPrecheck = async () => {
         ? precheckForm.supplementList
         : supplementItems.join('、'),
       riskLevel: precheckForm.riskLevel,
-      reviewMethod: precheckForm.reviewMethod,
-      methodReason: precheckForm.methodReason,
       isFirstReview: precheckForm.isFirstReview
     })
 
@@ -678,11 +639,15 @@ const openByRouteQuery = () => {
     return
   }
   if (target.status === 'pending') {
-    handlePrecheck(target)
+    if (canPrecheck.value) {
+      handlePrecheck(target)
+    }
     return
   }
   if (target.status === 'prechecked') {
-    handleAssign(target)
+    if (canAssign.value) {
+      handleAssign(target)
+    }
   }
 }
 
