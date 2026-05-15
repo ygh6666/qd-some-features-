@@ -1,0 +1,1 @@
+const E=new Set(["财务部","科研管理部","伦理委员会"]),s=new Set(["FINANCE_OFFICE","RESEARCH_OFFICE","ETHICS_COMMITTEE"]),a=t=>{if(!t)return!1;const e=String(t.type||"").trim().toLowerCase(),r=String(t.name||"").trim(),n=String(t.code||"").trim().toUpperCase();return!(!r||e&&e!=="department"||E.has(r)||n&&s.has(n))},i=(t=[])=>(Array.isArray(t)?t:[]).filter(a);export{i as f};
