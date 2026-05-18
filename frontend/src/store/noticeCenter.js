@@ -918,8 +918,10 @@ export const useNoticeCenterStore = defineStore('notice-center', () => {
   const loadEthicsCommitteeNotices = async (homeRoute) => {
     const subRole = normalizeEthicsSubRole(userStore.ethicsSubRole)
     const noticesRows = []
+    const canHandleSecretaryWork = subRole === ETHICS_SUB_ROLES.SECRETARY || subRole === ETHICS_SUB_ROLES.CHAIRMAN
+    const canHandleReviewerWork = subRole === ETHICS_SUB_ROLES.MEMBER || subRole === ETHICS_SUB_ROLES.CHAIRMAN
 
-    if (subRole === ETHICS_SUB_ROLES.SECRETARY) {
+    if (canHandleSecretaryWork) {
       const settled = await Promise.allSettled([
         getPrecheckList({ page: 1, pageSize: 200, status: 'pending' }, { silent: true }),
         getAssignList({ page: 1, pageSize: 200, assignStatus: 'pending' }, { silent: true })
@@ -954,7 +956,9 @@ export const useNoticeCenterStore = defineStore('notice-center', () => {
             sourceKey: row.id || row.applicationNo || row.projectName
           }))
         })
-    } else if (subRole === ETHICS_SUB_ROLES.MEMBER) {
+    }
+
+    if (canHandleReviewerWork) {
       const settled = await Promise.allSettled([
         getMyReviewTasks({ page: 1, pageSize: 200, status: 'pending' }, { silent: true })
       ])
@@ -989,7 +993,7 @@ export const useNoticeCenterStore = defineStore('notice-center', () => {
             route: toHomeRoute(homeRoute, '/review/decision'),
             sourceKey: row.id || row.applicationNo || row.projectName
           }))
-        })
+      })
     }
 
     return noticesRows

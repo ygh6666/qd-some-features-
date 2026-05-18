@@ -110,7 +110,7 @@
     <el-card class="table-card">
       <template #header>
         <div class="card-header">
-          <span>档案列表（仅显示审查决议或伦理评审完成的项目）</span>
+          <span>档案列表</span>
           <div class="header-actions">
             <el-button type="success" size="small" :icon="Download" @click="handleBatchExport">批量导出</el-button>
           </div>

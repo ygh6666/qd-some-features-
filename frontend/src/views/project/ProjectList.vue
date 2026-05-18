@@ -536,7 +536,7 @@ const handleExport = async () => {
       '立项时间': row.startDate || '',
       '项目周期': row.startDate && row.endDate ? `${row.startDate} ~ ${row.endDate}` : '',
       '总预算(万元)': row.budget,
-      '项目状态': getProjectStatusDisplayText(row.status),
+      '项目状态': getProjectStatusDisplayText(row.status, row.statusLabel),
       '进度': row.progress != null ? `${row.progress}%` : ''
     }))
     const ws = XLSX.utils.json_to_sheet(rows)

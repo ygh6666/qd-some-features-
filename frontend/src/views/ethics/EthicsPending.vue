@@ -380,8 +380,13 @@ const canManageReview = computed(() => {
   if (userStore.userRole !== ROLES.ETHICS_COMMITTEE) {
     return false
   }
-  const subRole = userStore.ethicsSubRole
-  return subRole === ETHICS_SUB_ROLES.SECRETARY || subRole === 'secretary'
+  const subRole = String(userStore.ethicsSubRole || '').toLowerCase()
+  return [
+    ETHICS_SUB_ROLES.SECRETARY,
+    ETHICS_SUB_ROLES.CHAIRMAN,
+    'secretary',
+    'chairman'
+  ].includes(subRole)
 })
 
 const canPrecheck = computed(() => canManageReview.value)

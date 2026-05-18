@@ -125,13 +125,15 @@ public final class RoleConstants {
     public static final String ETHICS_SUB_SECRETARY = "secretary";
     public static final String ETHICS_SUB_MEMBER = "member";
 
-    // Secretary: precheck + assignment operations
+    // Secretary: precheck + assignment operations.
+    // Chairman inherits secretary permissions.
     public static final Set<String> ETHICS_SUB_SECRETARY_ACTIONS =
-            Set.of(ETHICS_SUB_SECRETARY);
+            Set.of(ETHICS_SUB_SECRETARY, ETHICS_SUB_CHAIRMAN);
 
-    // Member: review task operations
+    // Member: review task operations.
+    // Chairman inherits member permissions.
     public static final Set<String> ETHICS_SUB_REVIEWER_ACTIONS =
-            Set.of(ETHICS_SUB_MEMBER);
+            Set.of(ETHICS_SUB_MEMBER, ETHICS_SUB_CHAIRMAN);
 
     // Chairman / vice-chairman: decision and certificate operations
     public static final Set<String> ETHICS_SUB_DECISION_MAKER_ACTIONS =

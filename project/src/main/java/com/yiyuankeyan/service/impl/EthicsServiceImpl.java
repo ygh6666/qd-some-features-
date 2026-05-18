@@ -484,6 +484,11 @@ public class EthicsServiceImpl implements EthicsService {
         assertEthicsReviewPermission("assign review task");
         assertSecretaryPermission("assign review tasks");
         EthApplication application = getApplicationOrThrow(applicationId);
+        Boolean needDecision = null;
+        if (payload.containsKey("needDecision")) {
+            needDecision = asBoolean(payload.get("needDecision"));
+            application.setNeedDecision(needDecision == null ? Boolean.TRUE : needDecision);
+        }
 
         List<Long> reviewerIds = asLongList(payload.get("reviewerIds"));
         List<String> reviewerNames = asStringList(payload.get("reviewerNames"));
@@ -515,6 +520,11 @@ public class EthicsServiceImpl implements EthicsService {
         }
 
         reviewTaskRepository.deleteByApplicationId(applicationId);
+        if (Boolean.FALSE.equals(needDecision)) {
+            decisionRepository.findByApplicationId(applicationId)
+                    .filter(decision -> "pending".equals(normalizeDecisionStatus(decision.getStatus())))
+                    .ifPresent(decisionRepository::delete);
+        }
 
         String reviewMethod = normalizeReviewMethod(defaultIfBlank(asString(payload.get("reviewMethod")), defaultReviewMethod(application)));
         Long meetingId = asLong(payload.get("meetingId"));
@@ -3217,12 +3227,14 @@ public class EthicsServiceImpl implements EthicsService {
         List<EthApplication> applications = applicationRepository.findAllByOrderByIdDesc();
         for (EthApplication application : applications) {
             String status = normalizeApplicationStatus(application.getStatus());
-            if (Boolean.TRUE.equals(application.getNeedDecision())
-                    && ("waiting".equals(status)
+            if (!Boolean.TRUE.equals(application.getNeedDecision())) {
+                continue;
+            }
+            if ("waiting".equals(status)
                     || (application.getReviewDate() != null
                     && ("approved".equals(status)
                     || "rejected".equals(status)
-                    || "revision".equals(status))))) {
+                    || "revision".equals(status)))) {
                 ensureDecisionRecord(application);
             }
         }

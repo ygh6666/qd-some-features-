@@ -18,7 +18,7 @@
         <el-form-item label="审查状态">
           <el-select v-model="searchForm.status" placeholder="请选择状态" clearable>
             <el-option label="待审核" value="pending" />
-            <el-option label="形式预审中" value="precheck" />
+            <el-option label="预审通过" value="prechecked" />
             <el-option label="伦理评审中" value="reviewing" />
             <el-option label="已通过" value="approved" />
             <el-option label="需修改" value="revision" />
@@ -57,23 +57,28 @@
         </el-table-column>
         <el-table-column prop="status" label="审查状态" width="120">
           <template #default="{ row }">
-            <el-tag v-if="row.status === 'pending'" type="info" size="small">待审核</el-tag>
-            <el-tag v-else-if="row.status === 'precheck'" type="primary" size="small">形式预审中</el-tag>
-            <el-tag v-else-if="row.status === 'reviewing'" type="warning" size="small">伦理评审中</el-tag>
-            <el-tag v-else-if="row.status === 'approved'" type="success" size="small">已通过</el-tag>
-            <el-tag v-else-if="row.status === 'revision'" type="warning" size="small">需修改</el-tag>
-            <el-tag v-else-if="row.status === 'rejected'" type="danger" size="small">未通过</el-tag>
+            <el-tag :type="getStatusTag(row.status)" size="small">
+              {{ getStatusText(row.status, row.statusLabel) }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button
-              v-if="canReviewRow(row)"
+              v-if="canReviewRow(row) && row.status === 'pending'"
               link
               type="success"
               @click.stop="handleReview(row)"
             >
               审核
+            </el-button>
+            <el-button
+              v-else-if="canReviewRow(row) && row.status === 'prechecked'"
+              link
+              type="warning"
+              @click.stop="handleReview(row)"
+            >
+              分配
             </el-button>
             <el-button link type="primary" :icon="View" @click.stop="handleView(row)">查看</el-button>
           </template>
@@ -110,12 +115,9 @@
               <el-tag v-else-if="currentRow.reviewType === 'amendment'" type="warning" size="small">修正案审查</el-tag>
             </el-descriptions-item>
             <el-descriptions-item label="审查状态">
-              <el-tag v-if="currentRow.status === 'pending'" type="info" size="small">待审核</el-tag>
-              <el-tag v-else-if="currentRow.status === 'precheck'" type="primary" size="small">形式预审中</el-tag>
-              <el-tag v-else-if="currentRow.status === 'reviewing'" type="warning" size="small">伦理评审中</el-tag>
-              <el-tag v-else-if="currentRow.status === 'approved'" type="success" size="small">已通过</el-tag>
-              <el-tag v-else-if="currentRow.status === 'revision'" type="warning" size="small">需修改</el-tag>
-              <el-tag v-else-if="currentRow.status === 'rejected'" type="danger" size="small">未通过</el-tag>
+              <el-tag :type="getStatusTag(currentRow.status)" size="small">
+                {{ getStatusText(currentRow.status, currentRow.statusLabel) }}
+              </el-tag>
             </el-descriptions-item>
           </el-descriptions>
         </div>
@@ -167,11 +169,18 @@
       </div>
       <template #footer>
         <el-button
-          v-if="currentRow && canReviewRow(currentRow)"
+          v-if="currentRow && canReviewRow(currentRow) && currentRow.status === 'pending'"
           type="success"
           @click="handleReview(currentRow)"
         >
           审核
+        </el-button>
+        <el-button
+          v-else-if="currentRow && canReviewRow(currentRow) && currentRow.status === 'prechecked'"
+          type="warning"
+          @click="handleReview(currentRow)"
+        >
+          分配
         </el-button>
         <el-button @click="detailDialogVisible = false">关闭</el-button>
       </template>
@@ -209,12 +218,38 @@ const pagination = reactive({
 })
 
 const tableData = ref([])
+const normalizeStatus = (status) => String(status || '').trim().toLowerCase()
+const STATUS_TEXT_MAP = {
+  draft: '草稿',
+  pending: '待审核',
+  prechecked: '预审通过',
+  reviewing: '伦理评审中',
+  waiting: '待决议',
+  approved: '已通过',
+  rejected: '未通过',
+  revision: '需修改'
+}
+const STATUS_TAG_MAP = {
+  draft: 'info',
+  pending: 'info',
+  prechecked: 'warning',
+  reviewing: 'warning',
+  waiting: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  revision: 'warning'
+}
 const canManageEthicsReview = computed(() => {
   if (userStore.userRole !== ROLES.ETHICS_COMMITTEE) {
     return false
   }
-  const subRole = userStore.ethicsSubRole
-  return subRole === ETHICS_SUB_ROLES.SECRETARY || subRole === 'secretary'
+  const subRole = String(userStore.ethicsSubRole || '').toLowerCase()
+  return [
+    ETHICS_SUB_ROLES.SECRETARY,
+    ETHICS_SUB_ROLES.CHAIRMAN,
+    'secretary',
+    'chairman'
+  ].includes(subRole)
 })
 const isPendingFilterPage = computed(() => (
   route.path.includes('/ethics/pending') || route.path.includes('/review/pending')
@@ -224,7 +259,19 @@ const canReviewRow = (row) => {
   if (!canManageEthicsReview.value || !row) {
     return false
   }
-  return ['pending', 'prechecked'].includes(row.status)
+  return ['pending', 'prechecked'].includes(normalizeStatus(row.status))
+}
+
+const getStatusTag = (status) => {
+  return STATUS_TAG_MAP[normalizeStatus(status)] || 'info'
+}
+
+const getStatusText = (status, statusLabel = '') => {
+  const normalizedLabel = String(statusLabel || '').trim()
+  if (normalizedLabel) {
+    return normalizedLabel
+  }
+  return STATUS_TEXT_MAP[normalizeStatus(status)] || status || '-'
 }
 
 const syncRoutePreset = () => {
@@ -282,11 +329,13 @@ const handleView = (row) => {
 
 const handleReview = (row) => {
   if (!canReviewRow(row)) {
-    ElMessage.warning('当前角色无权限执行该审核操作')
+    ElMessage.warning('当前角色无权限执行该操作')
     return
   }
   detailDialogVisible.value = false
-  const targetPath = `${userStore.homeRoute}/review/pending`
+  const targetPath = normalizeStatus(row.status) === 'prechecked'
+    ? `${userStore.homeRoute}/review/assign`
+    : `${userStore.homeRoute}/review/pending`
   const query = row?.id ? { applicationId: String(row.id) } : undefined
   router.push({ path: targetPath, query }).catch(() => {})
 }
@@ -295,22 +344,23 @@ const getReviewTimeline = (row) => {
   const timeline = [
     { title: '项目立项', desc: '项目立项后自动生成伦理审查申请', time: row.applyDate || '-', type: 'primary' }
   ]
-  if (row.status === 'precheck' || row.status === 'reviewing' || row.status === 'approved' || row.status === 'rejected') {
+  const status = normalizeStatus(row.status)
+  if (['prechecked', 'reviewing', 'waiting', 'approved', 'rejected'].includes(status)) {
     timeline.push({ title: '形式预审', desc: '伦理秘书进行材料形式审核', time: row.precheckDate || '-', type: 'primary' })
   }
-  if (row.status === 'reviewing' || row.status === 'approved' || row.status === 'rejected') {
+  if (['reviewing', 'waiting', 'approved', 'rejected'].includes(status)) {
     timeline.push({ title: '伦理评审', desc: '伦理委员会委员进行伦理评审', time: row.reviewDate || '-', type: 'warning' })
   }
-  if (row.status === 'approved') {
+  if (status === 'approved') {
     timeline.push({ title: '审查通过', desc: '伦理审查通过，已生成伦理批件', time: row.approvedDate || '-', type: 'success' })
   }
-  if (row.status === 'rejected') {
+  if (status === 'rejected') {
     timeline.push({ title: '审查未通过', desc: '伦理审查未通过', time: row.rejectedDate || '-', type: 'danger' })
   }
-  if (row.status === 'revision') {
+  if (status === 'revision') {
     timeline.push({ title: '需修改', desc: '需修改后重新提交', time: row.revisionDate || '-', type: 'warning' })
   }
-  if (row.status === 'pending') {
+  if (status === 'pending') {
     timeline.push({ title: '等待审核', desc: '等待伦理秘书进行形式预审', time: '-', type: 'info' })
   }
   return timeline

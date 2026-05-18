@@ -2008,6 +2008,7 @@ implements ProjectService {
     private Map<String, Object> toProjectListItem(ProjProject project) {
         String resolvedStatus = this.resolveProjectStatus(project);
         String gateStatus = this.resolveEthicsGateStatus(project);
+        String statusLabel = this.getProjectListStatusLabel(project, resolvedStatus, gateStatus);
         LinkedHashMap<String, Object> map = new LinkedHashMap<String, Object>();
         map.put("id", project.getId());
         map.put("code", project.getCode());
@@ -2016,6 +2017,7 @@ implements ProjectService {
         map.put("department", project.getDepartment());
         map.put("type", project.getType());
         map.put("status", this.normalizeListStatus(resolvedStatus));
+        map.put("statusLabel", statusLabel);
         map.put("needsEthics", this.isProjectNeedsEthics(project));
         map.put("ethicsGateStatus", gateStatus);
         map.put("startDate", project.getStartDate());
@@ -2029,6 +2031,7 @@ implements ProjectService {
         String resolvedStatus = this.resolveProjectStatus(project);
         String gateStatus = this.resolveEthicsGateStatus(project);
         boolean needsEthics = this.isProjectNeedsEthics(project);
+        String statusLabel = this.getProjectListStatusLabel(project, resolvedStatus, gateStatus);
         LinkedHashMap<String, Object> map = new LinkedHashMap<String, Object>();
         map.put("id", project.getId());
         map.put("code", project.getCode());
@@ -2048,6 +2051,7 @@ implements ProjectService {
         map.put("startDate", project.getStartDate());
         map.put("endDate", project.getEndDate());
         map.put("status", this.normalizeListStatus(resolvedStatus));
+        map.put("statusLabel", statusLabel);
         map.put("needsEthics", needsEthics);
         map.put("ethicsGateStatus", gateStatus);
         map.put("ethicsGateReason", project.getEthicsGateReason());
@@ -2945,6 +2949,59 @@ implements ProjectService {
             return "completed";
         }
         return status;
+    }
+
+    private String getProjectStatusText(String status) {
+        return switch (this.defaultIfBlank(status, "").toLowerCase(Locale.ROOT)) {
+            case "draft" -> "草稿";
+            case "applying" -> "待科室主任初审";
+            case "pending" -> "待科研管理员审核";
+            case "ethics_pending" -> "待伦理放行";
+            case "processing" -> "进行中";
+            case "midterm" -> "中期检查";
+            case "finishing" -> "结题中";
+            case "completed" -> "已完成";
+            case "archived" -> "已归档";
+            case "suspended" -> "已暂停";
+            case "terminated" -> "已终止";
+            case "rejected" -> "已驳回";
+            case "revise" -> "待修改";
+            default -> this.defaultIfBlank(status, "-");
+        };
+    }
+
+    private String getProjectListStatusLabel(ProjProject project, String resolvedStatus, String gateStatus) {
+        if (project == null) {
+            return this.getProjectStatusText(resolvedStatus);
+        }
+        if (!this.isProjectReviewApproved(project)) {
+            return this.getProjectStatusText(resolvedStatus);
+        }
+        if (!"pending".equals(resolvedStatus) && !"ethics_pending".equals(resolvedStatus)) {
+            return this.getProjectStatusText(resolvedStatus);
+        }
+        boolean needsEthics = this.isProjectNeedsEthics(project);
+        if ("blocked".equals(gateStatus)) {
+            return this.getProjectStatusText(resolvedStatus);
+        }
+        boolean ethicsPassed = "passed".equals(gateStatus);
+        boolean fundPassed = this.isProjectFundGatePassed(project);
+        if (!needsEthics) {
+            return fundPassed ? this.getProjectStatusText(resolvedStatus) : "待经费放行";
+        }
+        if (ethicsPassed && fundPassed) {
+            return this.getProjectStatusText(resolvedStatus);
+        }
+        if (!ethicsPassed && !fundPassed) {
+            return "待伦理、经费放行";
+        }
+        if (ethicsPassed && !fundPassed) {
+            return "待经费放行";
+        }
+        if (!ethicsPassed && fundPassed) {
+            return "待伦理放行";
+        }
+        return "待伦理、经费放行";
     }
 
     private boolean isProjectInReviewQueue(ProjProject project) {

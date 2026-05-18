@@ -206,14 +206,14 @@
             </el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="需审查决议">
-            <el-tag :type="currentApplication.needDecision ? 'danger' : 'info'" size="small">
-              {{ currentApplication.needDecision ? '需要决议' : '仅需评审' }}
+            <el-tag :type="assignForm.needDecision ? 'danger' : 'info'" size="small">
+              {{ assignForm.needDecision ? '需要决议' : '仅需评审' }}
             </el-tag>
           </el-descriptions-item>
         </el-descriptions>
 
         <el-alert
-          v-if="currentApplication.needDecision"
+          v-if="assignForm.needDecision === true"
           title="该项目需要审查决议，分配完成后将同时出现在伦理评审和审查决议列表中"
           type="warning"
           :closable="false"
@@ -221,8 +221,16 @@
           style="margin-top: 16px"
         />
         <el-alert
-          v-else
+          v-else-if="assignForm.needDecision === false"
           title="该项目仅需伦理评审，分配完成后将出现在对应委员的伦理评审列表中"
+          type="info"
+          :closable="false"
+          show-icon
+          style="margin-top: 16px"
+        />
+        <el-alert
+          v-else
+          title="请先在下方确认是否需要决议"
           type="info"
           :closable="false"
           show-icon
@@ -232,6 +240,13 @@
 
       <div class="assign-form">
         <el-form :model="assignForm" label-width="120px">
+          <el-form-item label="是否需要决议">
+            <el-radio-group v-model="assignForm.needDecision">
+              <el-radio :value="true">需要决议</el-radio>
+              <el-radio :value="false">仅需评审</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
           <el-form-item label="审查方式">
             <el-radio-group v-model="assignForm.reviewMethod">
               <el-radio value="meeting">会议审查</el-radio>
@@ -311,7 +326,7 @@ import { ElMessage } from 'element-plus'
 import { Search, Refresh, Clock, Check, Stamp, Document } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
 import { useEthicsStore } from '@/store/ethics'
-import { useUserStore } from '@/store/user'
+import { useUserStore, ETHICS_SUB_ROLES } from '@/store/user'
 import { getApplicationDetail, getAssignList, assignReviewTask, batchAssignTasks, getReviewerWorkload } from '@/api/ethics'
 
 const ethicsStore = useEthicsStore()
@@ -335,6 +350,7 @@ const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 const stats = reactive({ pendingAssign: 0, assigned: 0, needDecision: 0, noDecision: 0 })
 
 const assignForm = reactive({
+  needDecision: true,
   reviewMethod: 'meeting',
   primaryReviewer: '',
   primaryReviewerId: null,
@@ -363,7 +379,10 @@ const canOperateAssign = computed(() => {
     return false
   }
   const subRole = String(userStore.ethicsSubRole || '').toLowerCase()
-  return subRole === 'ethics_secretary' || subRole === 'secretary'
+  return subRole === ETHICS_SUB_ROLES.SECRETARY
+    || subRole === ETHICS_SUB_ROLES.CHAIRMAN
+    || subRole === 'secretary'
+    || subRole === 'chairman'
 })
 
 const filteredAssignList = computed(() => {
@@ -474,6 +493,7 @@ const handleAssign = (row) => {
   }
   currentApplication.value = row
   Object.assign(assignForm, {
+    needDecision: row.needDecision ?? true,
     reviewMethod: row.reviewMethod || (row.riskLevel === 'low' ? 'expedited' : 'meeting'),
     primaryReviewer: '',
     primaryReviewerId: null,
@@ -536,6 +556,10 @@ const handleSubmitAssign = async () => {
     ElMessage.warning('当前角色仅可查看，无法执行任务分配')
     return
   }
+  if (typeof assignForm.needDecision !== 'boolean') {
+    ElMessage.warning('请选择是否需要决议')
+    return
+  }
   if (assignForm.reviewMethod === 'meeting') {
     if (!assignForm.primaryReviewer) {
       ElMessage.warning('请选择主审委员')
@@ -585,13 +609,14 @@ const handleSubmitAssign = async () => {
       reviewerIds,
       reviewerNames,
       roleTypes,
+      needDecision: assignForm.needDecision,
       reviewMethod: assignForm.reviewMethod,
       meetingId: assignForm.meetingId,
       deadline: assignForm.deadline,
       remark: assignForm.remark
     })
 
-    ElMessage.success('任务分配成功，已同步到对应委员的伦理评审列表' + (currentApplication.value?.needDecision ? '和审查决议列表' : ''))
+    ElMessage.success('任务分配成功，已同步到对应委员的伦理评审列表' + (assignForm.needDecision ? '和审查决议列表' : ''))
     assignDialogVisible.value = false
     loadAssignList()
     loadWorkload()
