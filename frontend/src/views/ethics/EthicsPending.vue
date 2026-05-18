@@ -240,6 +240,35 @@
           </el-form>
         </div>
 
+        <div class="section">
+          <h4 class="section-title">研究信息核对</h4>
+          <el-alert
+            title="请核对研究类型、研究对象、研究目的和研究方法。"
+            type="info"
+            :closable="false"
+            show-icon
+            style="margin-bottom: 16px"
+          />
+          <el-form :model="precheckForm" label-width="120px">
+            <el-form-item label="研究类型">
+              <el-select v-model="precheckForm.researchType" placeholder="请选择研究类型" style="width: 100%">
+                <el-option label="涉及人的研究" value="human" />
+                <el-option label="动物实验" value="animal" />
+                <el-option label="临床试验" value="clinical" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="研究对象">
+              <el-input v-model="precheckForm.subjects" type="textarea" :rows="3" placeholder="请填写研究对象" />
+            </el-form-item>
+            <el-form-item label="研究目的">
+              <el-input v-model="precheckForm.purpose" type="textarea" :rows="3" placeholder="请填写研究目的" />
+            </el-form-item>
+            <el-form-item label="研究方法">
+              <el-input v-model="precheckForm.method" type="textarea" :rows="4" placeholder="请填写研究方法" />
+            </el-form-item>
+          </el-form>
+        </div>
+
         <div class="section" v-if="precheckForm.result === 'passed'">
           <h4 class="section-title">风险评估</h4>
           <el-alert
@@ -346,7 +375,7 @@ import { Search, Refresh, Clock, View, Timer, Warning } from '@element-plus/icon
 import { useRoute, useRouter } from 'vue-router'
 import { useEthicsStore } from '@/store/ethics'
 import { useUserStore, ROLES, ETHICS_SUB_ROLES } from '@/store/user'
-import { submitPrecheck, assignReviewTask, getCommitteeMembers } from '@/api/ethics'
+import { submitPrecheck, assignReviewTask, getCommitteeMembers, getApplicationDetail } from '@/api/ethics'
 
 const ethicsStore = useEthicsStore()
 const userStore = useUserStore()
@@ -392,7 +421,17 @@ const canManageReview = computed(() => {
 const canPrecheck = computed(() => canManageReview.value)
 const canAssign = computed(() => canManageReview.value)
 
-const precheckForm = reactive({ result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true })
+const precheckForm = reactive({
+  result: 'passed',
+  opinion: '',
+  supplementList: '',
+  riskLevel: '',
+  isFirstReview: true,
+  researchType: '',
+  subjects: '',
+  purpose: '',
+  method: ''
+})
 
 const assignForm = reactive({
   reviewMethod: 'meeting',
@@ -492,19 +531,29 @@ const handleReset = () => {
   loadApplicationList()
 }
 
-const handleView = (row) => {
-  currentApplication.value = row
+const handleView = async (row) => {
+  currentApplication.value = await loadApplicationDetail(row)
   detailDialogVisible.value = true
 }
 
-const handlePrecheck = (row) => {
+const handlePrecheck = async (row) => {
   if (!canPrecheck.value) {
     ElMessage.warning('当前角色无权限执行预审')
     return
   }
-  currentApplication.value = row
+  currentApplication.value = await loadApplicationDetail(row)
   detailDialogVisible.value = false
-  Object.assign(precheckForm, { result: 'passed', opinion: '', supplementList: '', riskLevel: '', isFirstReview: true })
+  Object.assign(precheckForm, {
+    result: 'passed',
+    opinion: '',
+    supplementList: '',
+    riskLevel: currentApplication.value?.riskLevel || '',
+    isFirstReview: true,
+    researchType: currentApplication.value?.researchType || '',
+    subjects: currentApplication.value?.subjects || '',
+    purpose: currentApplication.value?.purpose || '',
+    method: currentApplication.value?.method || ''
+  })
   precheckDialogVisible.value = true
 }
 
@@ -557,7 +606,11 @@ const handleSubmitPrecheck = async () => {
         ? precheckForm.supplementList
         : supplementItems.join('、'),
       riskLevel: precheckForm.riskLevel,
-      isFirstReview: precheckForm.isFirstReview
+      isFirstReview: precheckForm.isFirstReview,
+      researchType: precheckForm.researchType,
+      subjects: precheckForm.subjects,
+      purpose: precheckForm.purpose,
+      method: precheckForm.method
     })
 
     ElMessage.success('预审结果已提交')
@@ -653,6 +706,19 @@ const openByRouteQuery = () => {
     if (canAssign.value) {
       handleAssign(target)
     }
+  }
+}
+
+const loadApplicationDetail = async (row) => {
+  if (!row?.id) {
+    return row
+  }
+  try {
+    const res = await getApplicationDetail(row.id)
+    return res.data || row
+  } catch (error) {
+    console.error('加载申请详情失败:', error)
+    return row
   }
 }
 

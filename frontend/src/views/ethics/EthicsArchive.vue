@@ -175,7 +175,15 @@
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleView(row)">查看</el-button>
             <el-button type="success" link size="small" @click="handleDownloadAll(row)">下载</el-button>
-            <el-button type="warning" link size="small" @click="handleGenerateCert(row)" v-if="!row.certNo && row.decisionResult === 'approved'">生成批件</el-button>
+            <el-button
+              type="warning"
+              link
+              size="small"
+              @click="handleGenerateCert(row)"
+              v-if="canGenerateCertificate(row)"
+            >
+              生成批件
+            </el-button>
             <el-button type="info" link size="small" @click="handleViewCert(row)" v-if="row.certNo">查看批件</el-button>
             <el-button type="danger" link size="small" @click="handleRevokeCert(row)" v-if="row.certStatus === 'valid'">撤销批件</el-button>
             <el-button type="warning" link size="small" @click="handleArchive(row)" v-if="row.status === 'ongoing'">归档</el-button>
@@ -466,6 +474,21 @@ const getDecisionTag = (r) => ({ approved: 'success', conditional: 'warning', re
 const getDecisionText = (r) => ({ approved: '已通过', conditional: '有条件通过', resubmit: '需修改', rejected: '未通过' })[r] || r || '-'
 const getCertStatusTag = (s) => ({ valid: 'success', expiring: 'warning', expired: 'info', revoked: 'danger' })[s] || 'info'
 const getCertStatusText = (s) => ({ valid: '有效', expiring: '即将过期', expired: '已过期', revoked: '已撤销' })[s] || s
+const canGenerateCertificate = (row) => {
+  if (!row || row.certNo) {
+    return false
+  }
+
+  const decisionResult = String(row.decisionResult || '').toLowerCase()
+  const applicationStatus = String(row.applicationStatus || '').toLowerCase()
+  const needDecision = row.needDecision
+
+  if (decisionResult === 'approved' || decisionResult === 'conditional') {
+    return true
+  }
+
+  return needDecision === false && applicationStatus === 'approved'
+}
 
 const handleSearch = () => {
   pagination.page = 1

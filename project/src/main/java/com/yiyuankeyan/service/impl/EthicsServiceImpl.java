@@ -407,6 +407,18 @@ public class EthicsServiceImpl implements EthicsService {
             Boolean needDecision = asBoolean(payload.get("needDecision"));
             application.setNeedDecision(needDecision == null ? Boolean.TRUE : needDecision);
         }
+        if (payload.containsKey("researchType")) {
+            application.setResearchType(asString(payload.get("researchType")));
+        }
+        if (payload.containsKey("subjects")) {
+            application.setSubjects(asString(payload.get("subjects")));
+        }
+        if (payload.containsKey("purpose")) {
+            application.setPurpose(asString(payload.get("purpose")));
+        }
+        if (payload.containsKey("method")) {
+            application.setMethod(asString(payload.get("method")));
+        }
         if ("passed".equals(result)) {
             application.setAssignStatus("pending");
         }
@@ -3180,6 +3192,8 @@ public class EthicsServiceImpl implements EthicsService {
         map.put("department", app == null ? null : app.getDepartment());
         map.put("researchType", app == null ? null : app.getResearchType());
         map.put("reviewMethod", app == null ? null : app.getReviewMethod());
+        map.put("needDecision", app == null ? null : app.getNeedDecision());
+        map.put("applicationStatus", app == null ? null : normalizeApplicationStatus(app.getStatus()));
         map.put("reviewDate", app == null ? null : formatDate(app.getReviewDate()));
         map.put("approvalDate", app == null ? null : formatDate(app.getApprovedDate()));
 
