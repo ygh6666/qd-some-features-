@@ -107,10 +107,22 @@
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleView(row)">查看</el-button>
-            <el-button type="success" link size="small" @click="handleMakeDecision(row)" v-if="row.status === 'pending'">
+            <el-button
+              v-if="canOperateDecision && row.status === 'pending'"
+              type="success"
+              link
+              size="small"
+              @click="handleMakeDecision(row)"
+            >
               做出决议
             </el-button>
-            <el-button type="warning" link size="small" @click="handleGenerateCert(row)" v-if="row.status === 'approved'">
+            <el-button
+              v-if="canOperateDecision && row.status === 'approved'"
+              type="warning"
+              link
+              size="small"
+              @click="handleGenerateCert(row)"
+            >
               生成批件
             </el-button>
           </template>
@@ -224,23 +236,38 @@
       </el-form>
       <template #footer>
         <el-button @click="decisionDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmitDecision">确认决议</el-button>
+        <el-button v-if="canOperateDecision" type="primary" @click="handleSubmitDecision">确认决议</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import { getDecisionList, getDecisionDetail, makeDecision, getReviewOpinionsSummary, generateCertificate } from '@/api/ethics'
+import { useUserStore, ROLES } from '@/store/user'
 
 const detailDialogVisible = ref(false)
 const decisionDialogVisible = ref(false)
 const currentDecision = ref(null)
 const decisionFormRef = ref(null)
 const loading = ref(false)
+const userStore = useUserStore()
+const canOperateDecision = computed(() => {
+  if (userStore.hasRole('admin') || userStore.hasRole('research_manager')) {
+    return true
+  }
+  if (userStore.userRole !== ROLES.ETHICS_COMMITTEE) {
+    return false
+  }
+  const subRole = String(userStore.ethicsSubRole || '').toLowerCase()
+  return subRole === 'ethics_chairman'
+    || subRole === 'ethics_vice_chairman'
+    || subRole === 'chairman'
+    || subRole === 'vice_chairman'
+})
 
 const filterForm = reactive({
   projectName: '',
@@ -357,12 +384,20 @@ const handleView = async (row) => {
 }
 
 const handleMakeDecision = (row) => {
+  if (!canOperateDecision.value) {
+    ElMessage.warning('当前角色无权做出审查决议')
+    return
+  }
   currentDecision.value = row
   Object.assign(decisionForm, { result: 'approved', validUntil: '', modifications: '', rejectReason: '', opinion: '' })
   decisionDialogVisible.value = true
 }
 
 const handleSubmitDecision = async () => {
+  if (!canOperateDecision.value) {
+    ElMessage.warning('当前角色无权做出审查决议')
+    return
+  }
   ElMessageBox.confirm('确认提交审查决议？', '提交确认', {
     confirmButtonText: '确认',
     cancelButtonText: '取消',
@@ -387,6 +422,10 @@ const handleSubmitDecision = async () => {
 }
 
 const handleGenerateCert = async (row) => {
+  if (!canOperateDecision.value) {
+    ElMessage.warning('当前角色无权生成批件')
+    return
+  }
   try {
     await generateCertificate(row.id, {
       validUntil: row.validUntil
@@ -472,4 +511,3 @@ onMounted(() => {
   border-left: 3px solid #2c80ff;
 }
 </style>
-

@@ -214,14 +214,7 @@ const canManageEthicsReview = computed(() => {
     return false
   }
   const subRole = userStore.ethicsSubRole
-  if (!subRole) {
-    return true
-  }
-  return [
-    ETHICS_SUB_ROLES.SECRETARY,
-    ETHICS_SUB_ROLES.CHAIRMAN,
-    ETHICS_SUB_ROLES.VICE_CHAIRMAN
-  ].includes(subRole)
+  return subRole === ETHICS_SUB_ROLES.SECRETARY || subRole === 'secretary'
 })
 const isPendingFilterPage = computed(() => (
   route.path.includes('/ethics/pending') || route.path.includes('/review/pending')

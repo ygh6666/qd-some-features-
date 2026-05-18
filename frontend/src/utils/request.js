@@ -22,12 +22,19 @@ const MESSAGE_TRANSLATIONS = {
 const PERMISSION_TARGET_TRANSLATIONS = {
   'review project process engine': '查看项目流程引擎',
   'precheck list': '查看伦理预审列表',
+  'precheck': '执行伦理预审',
   'decision list': '查看伦理决策列表',
   'assign list': '查看伦理任务分配列表',
   'reviewer workload': '查看委员工作量',
   'review task': '查看伦理审查任务',
   'assign operation': '执行伦理任务分配',
-  'project review': '执行项目审核'
+  'project review': '执行项目审核',
+  'submit precheck': '提交伦理预审结果',
+  'submit review': '提交伦理审查意见',
+  'make decision': '提交伦理决议',
+  'batch assign review tasks': '批量分配伦理审查任务',
+  'assign review tasks': '分配伦理审查任务',
+  'save review draft': '保存伦理审查草稿'
 }
 
 const toTranslatedPermissionMessage = (message) => {
@@ -41,6 +48,39 @@ const toTranslatedPermissionMessage = (message) => {
   return '当前角色无权限执行该操作'
 }
 
+const toTranslatedEthicsSecretaryMessage = (message) => {
+  const prefix = 'Only ethics committee secretary can '
+  if (!message.startsWith(prefix)) return ''
+  const action = message.slice(prefix.length).trim()
+  const translatedAction = PERMISSION_TARGET_TRANSLATIONS[action] || ''
+  if (translatedAction) {
+    return `当前操作仅允许伦理秘书${translatedAction}`
+  }
+  return '当前操作仅允许伦理秘书执行'
+}
+
+const toTranslatedEthicsDecisionMessage = (message) => {
+  const prefix = 'Only ethics committee chairman / vice-chairman can '
+  if (!message.startsWith(prefix)) return ''
+  const action = message.slice(prefix.length).trim()
+  const translatedAction = PERMISSION_TARGET_TRANSLATIONS[action] || ''
+  if (translatedAction) {
+    return `当前操作仅允许伦理主任委员/副主任委员${translatedAction}`
+  }
+  return '当前操作仅允许伦理主任委员/副主任委员执行'
+}
+
+const toTranslatedEthicsReviewerMessage = (message) => {
+  const prefix = 'Only ethics committee reviewer (member) can '
+  if (!message.startsWith(prefix)) return ''
+  const action = message.slice(prefix.length).trim()
+  const translatedAction = PERMISSION_TARGET_TRANSLATIONS[action] || ''
+  if (translatedAction) {
+    return `当前操作仅允许伦理委员${translatedAction}`
+  }
+  return '当前操作仅允许伦理委员执行'
+}
+
 const normalizeErrorMessage = (rawMessage, fallback = DEFAULT_ERROR_MESSAGE) => {
   const text = String(rawMessage || '').trim()
   if (!text) return fallback
@@ -49,6 +89,15 @@ const normalizeErrorMessage = (rawMessage, fallback = DEFAULT_ERROR_MESSAGE) => 
 
   const permissionMessage = toTranslatedPermissionMessage(text)
   if (permissionMessage) return permissionMessage
+
+  const secretaryMessage = toTranslatedEthicsSecretaryMessage(text)
+  if (secretaryMessage) return secretaryMessage
+
+  const decisionMessage = toTranslatedEthicsDecisionMessage(text)
+  if (decisionMessage) return decisionMessage
+
+  const reviewerMessage = toTranslatedEthicsReviewerMessage(text)
+  if (reviewerMessage) return reviewerMessage
 
   if (/^Invalid username or password$/i.test(text)) return '用户名或密码错误'
   if (/^Invalid captcha$/i.test(text)) return '验证码错误'
