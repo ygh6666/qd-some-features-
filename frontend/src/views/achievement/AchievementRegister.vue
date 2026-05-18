@@ -469,6 +469,7 @@ const projectList = ref([])
 const selectedArchiveProject = computed(() =>
   projectList.value.find(project => String(project.id) === String(formData.projectId))
 )
+const routeProjectId = computed(() => route.query.projectId ? String(route.query.projectId) : '')
 const canOperateCurrentForm = computed(() => (
   isEdit.value ? permStore.canManageAchievement : permStore.canCreateAchievement
 ))
@@ -536,6 +537,19 @@ const formRules = reactive({
 onMounted(async () => {
   await dictStore.loadDeptList()
   await loadArchivedProjects()
+  if (routeProjectId.value) {
+    ensureProjectInOptions({
+      projectId: routeProjectId.value,
+      projectCode: route.query.projectCode || '',
+      projectName: route.query.projectName || '',
+      department: route.query.department || '',
+      creator: route.query.leader || ''
+    })
+    formData.projectId = routeProjectId.value
+    if (!formData.department && route.query.department) {
+      formData.department = route.query.department
+    }
+  }
   // 检查是否为编辑模式
   if (route.params.id) {
     isEdit.value = true
@@ -580,6 +594,15 @@ const loadArchivedProjects = async () => {
     })
     if (response.code === 200) {
       projectList.value = response.data?.list || []
+      if (routeProjectId.value) {
+        ensureProjectInOptions({
+          projectId: routeProjectId.value,
+          projectCode: route.query.projectCode || '',
+          projectName: route.query.projectName || '',
+          department: route.query.department || '',
+          creator: route.query.leader || ''
+        })
+      }
       ensureProjectInOptions(formData)
       return
     }
@@ -799,4 +822,3 @@ const handleBack = () => {
   margin-top: 8px;
 }
 </style>
-

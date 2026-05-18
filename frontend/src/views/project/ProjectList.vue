@@ -159,7 +159,12 @@
                       </el-dropdown-item>
                     </template>
                     <template v-else-if="project.status === 'completed'">
-                      <el-dropdown-item v-if="canArchiveProjectRow(project)" command="archive">项目归档</el-dropdown-item>
+                      <el-dropdown-item
+                        v-if="isResearcher ? canRegisterAchievementRow(project) : canArchiveProjectRow(project)"
+                        :command="isResearcher ? 'achievementRegister' : 'archive'"
+                      >
+                        {{ isResearcher ? '成果登记' : '项目归档' }}
+                      </el-dropdown-item>
                     </template>
                     <template v-else-if="project.status === 'draft'">
                       <el-dropdown-item v-if="canEditProjectRow(project)" command="edit">编辑</el-dropdown-item>
@@ -260,7 +265,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Refresh, Plus, Download, Grid, List, DataAnalysis,
@@ -284,10 +289,10 @@ import { filterProjectApplicantDepartments } from '@/utils/projectDepartment'
 import { usePermissionStore } from '@/store/permission'
 
 const router = useRouter()
-const route = useRoute()
 const userStore = useUserStore()
 const permStore = usePermissionStore()
 const normalizedUserRole = computed(() => String(userStore.userRole || '').trim().toLowerCase())
+const isResearcher = computed(() => normalizedUserRole.value === 'researcher')
 const dictStore = useDictStore()
 const projectDepartmentOptions = computed(() => filterProjectApplicantDepartments(dictStore.deptList))
 const projectTypeOptions = ref([])
@@ -590,6 +595,11 @@ const handleCommand = (command, project) => {
     return
   }
 
+  if (command === 'achievementRegister' && !canRegisterAchievementRow(project)) {
+    ElMessage.warning('当前角色无权登记成果')
+    return
+  }
+
   const basePath = userStore.homeRoute
   const actions = {
     edit: () => handleEdit(project),
@@ -597,10 +607,30 @@ const handleCommand = (command, project) => {
     fund: () => router.push(`${basePath}/fund/overview`),
     midterm: () => router.push(`${basePath}/project/midterm/${project.id}`),
     finish: () => router.push(`${basePath}/project/finish/${project.id}`),
+    achievementRegister: () => handleAchievementRegister(project),
     archive: () => handleArchive(project),
     delete: () => handleDelete(project)
   }
   actions[command]?.()
+}
+
+const handleAchievementRegister = (project) => {
+  if (!canRegisterAchievementRow(project)) {
+    ElMessage.warning('当前角色无权登记成果')
+    return
+  }
+
+  const basePath = userStore.homeRoute
+  router.push({
+    path: `${basePath}/achievement/register`,
+    query: {
+      projectId: project.id,
+      projectName: project.name || project.projectName || '',
+      projectCode: project.code || project.projectCode || '',
+      department: project.department || '',
+      leader: project.leader || ''
+    }
+  })
 }
 
 const handleArchive = async (project) => {
@@ -677,6 +707,10 @@ const canArchiveProjectRow = (project) => (
   permStore.canArchiveProject && project?.status === 'completed'
 )
 
+const canRegisterAchievementRow = (project) => (
+  permStore.canCreateAchievement && project?.status === 'completed'
+)
+
 const hasProjectActions = (project) => {
   if (isReviewOnlyManager.value) {
     return false
@@ -685,7 +719,9 @@ const hasProjectActions = (project) => {
     return canEditProjectRow(project)
   }
   if (project?.status === 'completed') {
-    return canArchiveProjectRow(project)
+    return isResearcher.value
+      ? canRegisterAchievementRow(project)
+      : canArchiveProjectRow(project)
   }
   if (project?.status === 'terminated') {
     return canDeleteProjectRow(project)
