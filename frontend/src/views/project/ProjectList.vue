@@ -168,7 +168,6 @@
                       <el-dropdown-item v-if="canEditProjectRow(project)" command="edit">{{ project.status === 'processing' ? '申请修改' : '编辑' }}</el-dropdown-item>
                       <template v-if="FUND_ALLOWED_PROJECT_STATUS.has(project.status)">
                         <el-dropdown-item v-if="canSubmitReportEntry" command="report">进展报告</el-dropdown-item>
-                        <el-dropdown-item v-if="canAccessFundEntry" command="fund">经费管理</el-dropdown-item>
                         <el-dropdown-item v-if="canSubmitLifecycleEntry" command="midterm">中期检查</el-dropdown-item>
                         <el-dropdown-item v-if="canSubmitLifecycleEntry" command="finish">结题申请</el-dropdown-item>
                       </template>

@@ -265,23 +265,23 @@
 
     <!-- 查看批件对话框 -->
     <el-dialog v-model="certDialogVisible" title="伦理批件详情" width="800px" top="5vh">
-      <div class="certificate-preview" v-if="currentArchive && currentArchive.certNo">
+      <div class="certificate-preview" v-if="currentCertificate && currentCertificate.certificateNo">
         <div class="cert-header">
           <h2>伦理审查批件</h2>
-          <p class="cert-no">批件编号：{{ currentArchive.certNo }}</p>
+          <p class="cert-no">批件编号：{{ currentCertificate.certificateNo }}</p>
         </div>
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="项目名称" :span="2">{{ currentArchive.projectName }}</el-descriptions-item>
-          <el-descriptions-item label="申请编号">{{ currentArchive.applicationNo }}</el-descriptions-item>
-          <el-descriptions-item label="研究类型">{{ currentArchive.researchType }}</el-descriptions-item>
-          <el-descriptions-item label="项目负责人">{{ currentArchive.leader }}</el-descriptions-item>
-          <el-descriptions-item label="所属科室">{{ currentArchive.department }}</el-descriptions-item>
-          <el-descriptions-item label="审查日期">{{ currentArchive.approvalDate }}</el-descriptions-item>
-          <el-descriptions-item label="有效期至">{{ currentArchive.validUntil }}</el-descriptions-item>
+          <el-descriptions-item label="项目名称" :span="2">{{ currentCertificate.projectName }}</el-descriptions-item>
+          <el-descriptions-item label="申请编号">{{ currentCertificate.applicationNo }}</el-descriptions-item>
+          <el-descriptions-item label="研究类型">{{ currentCertificate.researchType }}</el-descriptions-item>
+          <el-descriptions-item label="项目负责人">{{ currentCertificate.leader }}</el-descriptions-item>
+          <el-descriptions-item label="所属科室">{{ currentCertificate.department }}</el-descriptions-item>
+          <el-descriptions-item label="审查日期">{{ currentCertificate.approvalDate }}</el-descriptions-item>
+          <el-descriptions-item label="有效期至">{{ currentCertificate.validUntil }}</el-descriptions-item>
         </el-descriptions>
         <div class="cert-decision">
           <h4>审查决议</h4>
-          <p>{{ currentArchive.decisionComment || '经伦理委员会审查，该研究符合伦理要求，同意开展。' }}</p>
+          <p>{{ currentCertificate.decisionComment || '经伦理委员会审查，该研究符合伦理要求，同意开展。' }}</p>
         </div>
         <div class="cert-footer">
           <div class="cert-seal">
@@ -289,8 +289,8 @@
             <div class="seal-placeholder">[电子印章]</div>
           </div>
           <div class="cert-sign">
-            <p>主任委员签字：{{ currentArchive.chairman || '王建国' }}</p>
-            <p>日期：{{ currentArchive.approvalDate }}</p>
+            <p>主任委员签字：{{ currentCertificate.chairman || '王建国' }}</p>
+            <p>日期：{{ currentCertificate.approvalDate }}</p>
           </div>
         </div>
         <div class="cert-notes">
@@ -393,6 +393,7 @@ import { Search, Refresh, Download, Folder, Loading, FolderChecked, CircleCheck,
 import {
   getArchiveList,
   getArchiveDetail,
+  getCertificateDetail,
   archiveProject,
   downloadArchive,
   batchExportArchives,
@@ -408,6 +409,7 @@ const generateCertDialogVisible = ref(false)
 const revokeDialogVisible = ref(false)
 const archiveDialogVisible = ref(false)
 const currentArchive = ref(null)
+const currentCertificate = ref(null)
 const selectedRows = ref([])
 const loading = ref(false)
 
@@ -554,17 +556,43 @@ const openBlobForPrint = (blob) => {
   }, { once: true })
 }
 
-const handleViewCert = (row) => { currentArchive.value = row; certDialogVisible.value = true }
+const loadCertificateDetail = async (row) => {
+  const certId = row?.certId || row?.certificateId || row?.id
+  if (!certId) {
+    throw new Error('未找到批件信息')
+  }
+  const res = await getCertificateDetail(certId)
+  return res.data || row
+}
+
+const handleViewCert = async (row) => {
+  currentArchive.value = row
+  currentCertificate.value = null
+  try {
+    currentCertificate.value = await loadCertificateDetail(row)
+  } catch (error) {
+    currentCertificate.value = {
+      ...row,
+      certificateNo: row?.certNo,
+      decisionComment: row?.decisionComment,
+      chairman: row?.chairman,
+      approvalDate: row?.approvalDate,
+      validUntil: row?.validUntil
+    }
+  }
+  certDialogVisible.value = true
+}
 const handleDownloadCert = async () => {
-  if (!currentArchive.value?.id) {
+  const certificateId = currentCertificate.value?.id || currentArchive.value?.certId || currentArchive.value?.id
+  if (!certificateId) {
     ElMessage.warning('未找到批件信息')
     return
   }
 
   try {
-    const res = await downloadCertificate(currentArchive.value.id)
-    const filename = `${currentArchive.value.certNo || currentArchive.value.archiveNo || 'ethics-certificate'}.txt`
-    downloadBlobFile(new Blob([res], { type: 'application/octet-stream' }), filename)
+    const res = await downloadCertificate(certificateId)
+    const filename = `${currentCertificate.value?.certificateNo || currentArchive.value?.certNo || currentArchive.value?.archiveNo || 'ethics-certificate'}.pdf`
+    downloadBlobFile(new Blob([res], { type: 'application/pdf' }), filename)
     ElMessage.success('批件下载成功')
   } catch (error) {
     ElMessage.error('批件下载失败：' + (error.message || '未知错误'))
@@ -572,24 +600,20 @@ const handleDownloadCert = async () => {
 }
 
 const handlePrintCert = async () => {
-  if (!currentArchive.value?.id) {
+  const certificateId = currentCertificate.value?.id || currentArchive.value?.certId || currentArchive.value?.id
+  if (!certificateId) {
     ElMessage.warning('未找到批件信息')
     return
   }
 
   try {
-    const res = await printCertificate(currentArchive.value.id)
-    openBlobForPrint(new Blob([res], { type: 'text/plain;charset=utf-8' }))
+    const res = await printCertificate(certificateId)
+    openBlobForPrint(new Blob([res], { type: 'application/pdf' }))
     ElMessage.success('已打开打印预览')
   } catch (error) {
     ElMessage.error('批件打印失败：' + (error.message || '未知错误'))
   }
 }
-/*
-const handleDownloadCert = () => { ElMessage.success(`正在下载批件：${currentArchive.value?.certNo}`) }
-const handlePrintCert = () => { ElMessage.success(`正在打印批件：${currentArchive.value?.certNo}`) }
-
-*/
 const handleGenerateCert = (row) => {
   currentArchive.value = row
   Object.assign(certForm, { validUntil: '', remark: '' })
@@ -632,6 +656,7 @@ const handleConfirmRevoke = async () => {
       })
       ElMessage.success('批件已撤销')
       revokeDialogVisible.value = false
+      currentCertificate.value = null
       loadArchiveList()
     } catch (error) {
       ElMessage.error('撤销失败：' + (error.message || '未知错误'))

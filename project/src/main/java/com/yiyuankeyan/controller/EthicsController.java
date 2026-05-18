@@ -222,8 +222,8 @@ public class EthicsController {
         byte[] data = ethicsService.downloadCertificate(id);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''"
-                        + java.net.URLEncoder.encode("ethics_certificate_" + id + ".txt", StandardCharsets.UTF_8))
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        + java.net.URLEncoder.encode("ethics_certificate_" + id + ".pdf", StandardCharsets.UTF_8))
+                .contentType(MediaType.APPLICATION_PDF)
                 .body(data);
     }
 
@@ -233,8 +233,8 @@ public class EthicsController {
         byte[] data = ethicsService.printCertificate(id);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''"
-                        + java.net.URLEncoder.encode("ethics_certificate_print_" + id + ".txt", StandardCharsets.UTF_8))
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        + java.net.URLEncoder.encode("ethics_certificate_print_" + id + ".pdf", StandardCharsets.UTF_8))
+                .contentType(MediaType.APPLICATION_PDF)
                 .body(data);
     }
 

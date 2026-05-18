@@ -50,6 +50,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -71,6 +72,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -1067,23 +1069,14 @@ public class EthicsServiceImpl implements EthicsService {
     public byte[] downloadCertificate(Long certificateId) {
         assertEthicsReviewPermission("download certificate");
         EthCertificate certificate = resolveCertificateByAnyId(certificateId);
-        EthApplication app = getApplicationOrThrow(certificate.getApplicationId());
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("伦理审查批件").append('\n');
-        sb.append("批件编号: ").append(defaultIfBlank(certificate.getCertificateNo(), "")).append('\n');
-        sb.append("申请编号: ").append(defaultIfBlank(app.getApplicationNo(), "")).append('\n');
-        sb.append("项目名称: ").append(defaultIfBlank(app.getProjectName(), "")).append('\n');
-        sb.append("负责人: ").append(defaultIfBlank(app.getLeader(), app.getApplicant())).append('\n');
-        sb.append("有效期至: ").append(formatDate(certificate.getValidUntil())).append('\n');
-        sb.append("状态: ").append(certStatusForView(certificate)).append('\n');
-        return sb.toString().getBytes(StandardCharsets.UTF_8);
+        return buildCertificatePdfBytes(certificate);
     }
 
     @Override
     public byte[] printCertificate(Long certificateId) {
         assertEthicsReviewPermission("print certificate");
-        return downloadCertificate(certificateId);
+        EthCertificate certificate = resolveCertificateByAnyId(certificateId);
+        return buildCertificatePdfBytes(certificate);
     }
 
     @Override
@@ -2607,6 +2600,187 @@ public class EthicsServiceImpl implements EthicsService {
         return StringUtils.hasText(value) ? value : defaultValue;
     }
 
+    private byte[] buildCertificatePdfBytes(EthCertificate certificate) {
+        Map<String, Object> detail = toCertificateMap(certificate);
+        String html = buildCertificatePdfHtml(detail);
+        Path tempDir = null;
+        try {
+            tempDir = Files.createTempDirectory("ethics-certificate-");
+            Path profileDir = tempDir.resolve("edge-profile");
+            Files.createDirectories(profileDir);
+
+            Path htmlFile = tempDir.resolve("certificate.html");
+            Path pdfFile = tempDir.resolve("certificate.pdf");
+            Files.writeString(htmlFile, html, StandardCharsets.UTF_8);
+
+            String browserExecutable = resolveBrowserExecutable();
+            ProcessBuilder builder = new ProcessBuilder(
+                    browserExecutable,
+                    "--headless",
+                    "--disable-gpu",
+                    "--disable-extensions",
+                    "--no-first-run",
+                    "--no-sandbox",
+                    "--user-data-dir=" + profileDir.toAbsolutePath(),
+                    "--print-to-pdf=" + pdfFile.toAbsolutePath(),
+                    "--print-to-pdf-no-header",
+                    htmlFile.toUri().toString()
+            );
+            builder.redirectErrorStream(true);
+
+            Process process = builder.start();
+            String output;
+            try (InputStream inputStream = process.getInputStream()) {
+                output = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            boolean finished = process.waitFor(120, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new BizException(500, "生成批件PDF超时");
+            }
+            if (process.exitValue() != 0) {
+                String message = defaultIfBlank(trimToNull(output), "browser exit " + process.exitValue());
+                throw new BizException(500, "生成批件PDF失败: " + message);
+            }
+
+            byte[] pdf = Files.readAllBytes(pdfFile);
+            if (pdf.length == 0) {
+                throw new BizException(500, "生成批件PDF失败");
+            }
+            return pdf;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BizException(500, "生成批件PDF被中断");
+        } catch (IOException ex) {
+            throw new BizException(500, "生成批件PDF失败: " + ex.getMessage());
+        } finally {
+            cleanupTempDirectory(tempDir);
+        }
+    }
+
+    private String buildCertificatePdfHtml(Map<String, Object> detail) {
+        String certificateNo = defaultIfBlank(asString(detail.get("certificateNo")), "-");
+        String projectName = defaultIfBlank(asString(detail.get("projectName")), "-");
+        String applicationNo = defaultIfBlank(asString(detail.get("applicationNo")), "-");
+        String researchType = defaultIfBlank(asString(detail.get("researchType")), "-");
+        String leader = defaultIfBlank(asString(detail.get("leader")), defaultIfBlank(asString(detail.get("applicant")), "-"));
+        String department = defaultIfBlank(asString(detail.get("department")), "-");
+        String approvalDate = defaultIfBlank(asString(detail.get("approvalDate")), "-");
+        String validUntil = defaultIfBlank(asString(detail.get("validUntil")), "-");
+        String chairman = defaultIfBlank(asString(detail.get("chairman")), "王建国");
+        String decisionComment = defaultIfBlank(asString(detail.get("decisionComment")),
+                "经伦理委员会审查，该研究符合伦理要求，同意开展。");
+
+        StringBuilder html = new StringBuilder();
+        html.append("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">");
+        html.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        html.append("<style>");
+        html.append("@page{size:A4;margin:12mm;}*{box-sizing:border-box;}body{margin:0;");
+        html.append("font-family:'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif;");
+        html.append("color:#303133;background:#f6f8fb;-webkit-print-color-adjust:exact;print-color-adjust:exact;}");
+        html.append(".page{width:100%;min-height:100%;}.certificate-preview{padding:20px;border:2px solid #1a3a5f;");
+        html.append("border-radius:8px;background:#fafafa;}.cert-header{text-align:center;margin-bottom:24px;");
+        html.append("padding-bottom:16px;border-bottom:2px solid #1a3a5f;}.cert-header h2{font-size:24px;color:#1a3a5f;");
+        html.append("margin:0 0 8px 0;}.cert-no{font-size:14px;color:#606266;margin:0;}.cert-meta{width:100%;border-collapse:collapse;");
+        html.append("margin-top:8px;background:#fff;border:1px solid #ebeef5;}.cert-meta th,.cert-meta td{border:1px solid #ebeef5;");
+        html.append("padding:10px 12px;font-size:14px;vertical-align:top;}.cert-meta th{width:18%;background:#f7f9fc;color:#1a3a5f;");
+        html.append("text-align:left;}.cert-meta td{color:#303133;}.cert-decision{margin:20px 0;padding:16px;background:#fff;");
+        html.append("border-radius:8px;border:1px solid #ebeef5;}.cert-decision h4{font-size:14px;font-weight:600;color:#1a3a5f;");
+        html.append("margin:0 0 12px 0;}.cert-decision p{font-size:14px;color:#303133;line-height:1.8;margin:0;white-space:pre-wrap;}");
+        html.append(".cert-footer{display:flex;justify-content:space-between;gap:24px;margin-top:30px;padding-top:20px;border-top:1px dashed #dcdfe6;}");
+        html.append(".cert-seal,.cert-sign{text-align:center;flex:1;}.cert-seal p,.cert-sign p{font-size:14px;color:#303133;margin:0 0 8px 0;}");
+        html.append(".seal-placeholder{width:100px;height:100px;border:2px dashed #c0c4cc;border-radius:50%;display:flex;align-items:center;");
+        html.append("justify-content:center;color:#909399;font-size:12px;margin:0 auto;}.cert-notes{margin-top:24px;padding:16px;background:#fff9e6;");
+        html.append("border-radius:8px;border:1px solid #faecd8;}.cert-notes h4{font-size:14px;font-weight:600;color:#e6a23c;margin:0 0 12px 0;}");
+        html.append(".cert-notes ol{margin:0;padding-left:20px;}.cert-notes li{font-size:13px;color:#606266;line-height:1.8;}");
+        html.append("</style></head><body><div class=\"page\"><div class=\"certificate-preview\">");
+        html.append("<div class=\"cert-header\"><h2>伦理审查批件</h2><p class=\"cert-no\">批件编号：")
+                .append(escapeHtml(certificateNo))
+                .append("</p></div>");
+        html.append("<table class=\"cert-meta\"><tr><th>项目名称</th><td colspan=\"3\">")
+                .append(escapeHtml(projectName))
+                .append("</td></tr><tr><th>申请编号</th><td>")
+                .append(escapeHtml(applicationNo))
+                .append("</td><th>研究类型</th><td>")
+                .append(escapeHtml(researchType))
+                .append("</td></tr><tr><th>项目负责人</th><td>")
+                .append(escapeHtml(leader))
+                .append("</td><th>所属科室</th><td>")
+                .append(escapeHtml(department))
+                .append("</td></tr><tr><th>审查日期</th><td>")
+                .append(escapeHtml(approvalDate))
+                .append("</td><th>有效期至</th><td>")
+                .append(escapeHtml(validUntil))
+                .append("</td></tr></table>");
+        html.append("<div class=\"cert-decision\"><h4>审查决议</h4><p>")
+                .append(escapeHtmlWithBreaks(decisionComment))
+                .append("</p></div>");
+        html.append("<div class=\"cert-footer\"><div class=\"cert-seal\"><p>伦理委员会（盖章）</p>");
+        html.append("<div class=\"seal-placeholder\">电子印章</div></div><div class=\"cert-sign\"><p>主任委员签字：")
+                .append(escapeHtml(chairman))
+                .append("</p><p>日期：")
+                .append(escapeHtml(approvalDate))
+                .append("</p></div></div>");
+        html.append("<div class=\"cert-notes\"><h4>注意事项</h4><ol>");
+        html.append("<li>本批件仅对上述研究项目有效</li>");
+        html.append("<li>研究过程中如有重大变更，须重新申请伦理审查</li>");
+        html.append("<li>批件有效期届满前30天，如需继续研究，应申请延期审查</li>");
+        html.append("<li>研究结束后应及时提交结题报告</li>");
+        html.append("</ol></div></div></div></body></html>");
+        return html.toString();
+    }
+
+    private String resolveBrowserExecutable() {
+        String configured = trimToNull(System.getenv("EDGE_EXECUTABLE"));
+        if (StringUtils.hasText(configured)) {
+            return configured;
+        }
+
+        List<String> candidates = List.of(
+                "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+                "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"
+        );
+        for (String candidate : candidates) {
+            if (Files.exists(Paths.get(candidate))) {
+                return candidate;
+            }
+        }
+        throw new BizException(500, "未找到可用的 Edge 浏览器，无法生成批件PDF");
+    }
+
+    private String escapeHtml(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    private String escapeHtmlWithBreaks(String value) {
+        return escapeHtml(value).replace("\r\n", "<br/>").replace("\n", "<br/>").replace("\r", "<br/>");
+    }
+
+    private void cleanupTempDirectory(Path tempDir) {
+        if (tempDir == null) {
+            return;
+        }
+        try (Stream<Path> paths = Files.walk(tempDir)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // ignore cleanup errors
+                }
+            });
+        } catch (IOException ignored) {
+            // ignore cleanup errors
+        }
+    }
+
     private Boolean asBoolean(Object value) {
         if (value == null) {
             return null;
@@ -3132,6 +3306,8 @@ public class EthicsServiceImpl implements EthicsService {
 
     private Map<String, Object> toCertificateMap(EthCertificate certificate) {
         EthApplication app = applicationRepository.findById(certificate.getApplicationId()).orElse(null);
+        EthArchive archive = archiveRepository.findByApplicationId(certificate.getApplicationId()).orElse(null);
+        EthDecision decision = decisionRepository.findByApplicationId(certificate.getApplicationId()).orElse(null);
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", certificate.getId());
         map.put("certificateNo", certificate.getCertificateNo());
@@ -3142,10 +3318,15 @@ public class EthicsServiceImpl implements EthicsService {
         map.put("validUntil", formatDate(certificate.getValidUntil()));
         map.put("remark", certificate.getRemark());
         map.put("chairman", certificate.getChairman());
+        map.put("decisionComment", decision == null ? null : decision.getComment());
         map.put("revokeReason", certificate.getRevokeReason());
         map.put("revokeDescription", certificate.getRevokeDescription());
         map.put("revokeTime", formatDateTime(certificate.getRevokeTime()));
 
+        map.put("archiveId", archive == null ? null : archive.getId());
+        map.put("archiveNo", archive == null ? null : archive.getArchiveNo());
+        map.put("archiveStatus", archive == null ? null : defaultIfBlank(archive.getStatus(), "ongoing"));
+        map.put("archiveDate", archive == null ? null : formatDate(archive.getArchiveDate()));
         map.put("applicationNo", app == null ? null : app.getApplicationNo());
         map.put("projectName", app == null ? null : app.getProjectName());
         map.put("leader", app == null ? null : defaultIfBlank(app.getLeader(), app.getApplicant()));
@@ -3548,7 +3729,7 @@ public class EthicsServiceImpl implements EthicsService {
 
         if (decision != null) {
             Map<String, Object> decisionDoc = new LinkedHashMap<>();
-            decisionDoc.put("name", "伦理审查决议_" + app.getApplicationNo() + ".txt");
+            decisionDoc.put("name", "伦理审查决议_" + app.getApplicationNo() + ".pdf");
             decisionDoc.put("type", "decision");
             decisionDoc.put("category", "decision");
             decisionDoc.put("url", "");
@@ -3558,7 +3739,7 @@ public class EthicsServiceImpl implements EthicsService {
         }
         if (certificate != null) {
             Map<String, Object> certDoc = new LinkedHashMap<>();
-            certDoc.put("name", "伦理批件_" + certificate.getCertificateNo() + ".txt");
+            certDoc.put("name", "伦理批件_" + certificate.getCertificateNo() + ".pdf");
             certDoc.put("type", "certificate");
             certDoc.put("category", "certificate");
             certDoc.put("url", "");
