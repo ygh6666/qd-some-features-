@@ -441,6 +441,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listAssignApplications(Map<String, String> queryParams) {
         assertEthicsAssignReadPermission("assign list");
+        assertSecretaryPermission("view assign list");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String keyword = trimToNull(queryParams.get("keyword"));
@@ -674,6 +675,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listMyReviewTasks(Map<String, String> queryParams) {
         assertEthicsReviewPermission("my review tasks");
+        assertReviewerPermission("view my review tasks");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String status = trimToNull(queryParams.get("status"));
@@ -796,6 +798,7 @@ public class EthicsServiceImpl implements EthicsService {
     @Override
     public Map<String, Object> listDecisions(Map<String, String> queryParams) {
         assertEthicsReviewPermission("decision list");
+        assertDecisionMakerPermission("view decision list");
         int page = parseInt(queryParams.get("page"), 1);
         int pageSize = parsePageSize(queryParams, 10);
         String keyword = trimToNull(queryParams.get("keyword"));
@@ -1825,7 +1828,12 @@ public class EthicsServiceImpl implements EthicsService {
         if ("admin".equals(role) || "research_manager".equals(role)) {
             return;
         }
+<<<<<<< HEAD
         if (!RoleConstants.ETHICS_SUB_SECRETARY_ACTIONS.contains(normalizeCommitteeRole(currentEthicsSubRole()))) {
+=======
+        if (!RoleConstants.ETHICS_SUB_SECRETARY_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+>>>>>>> 208364dc9867f748e971b78d1ec9829cd2e8c7bf
             throw new BizException(403, "Only ethics committee secretary can " + action);
         }
     }
@@ -1835,7 +1843,12 @@ public class EthicsServiceImpl implements EthicsService {
         if ("admin".equals(role) || "research_manager".equals(role)) {
             return;
         }
+<<<<<<< HEAD
         if (!RoleConstants.ETHICS_SUB_REVIEWER_ACTIONS.contains(normalizeCommitteeRole(currentEthicsSubRole()))) {
+=======
+        if (!RoleConstants.ETHICS_SUB_REVIEWER_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+>>>>>>> 208364dc9867f748e971b78d1ec9829cd2e8c7bf
             throw new BizException(403, "Only ethics committee reviewer (member) can " + action);
         }
     }
@@ -1845,7 +1858,12 @@ public class EthicsServiceImpl implements EthicsService {
         if ("admin".equals(role) || "research_manager".equals(role)) {
             return;
         }
+<<<<<<< HEAD
         if (!RoleConstants.ETHICS_SUB_DECISION_MAKER_ACTIONS.contains(normalizeCommitteeRole(currentEthicsSubRole()))) {
+=======
+        if (!RoleConstants.ETHICS_SUB_DECISION_MAKER_ACTIONS.contains(
+                defaultIfBlank(currentEthicsSubRole(), ""))) {
+>>>>>>> 208364dc9867f748e971b78d1ec9829cd2e8c7bf
             throw new BizException(403, "Only ethics committee chairman / vice-chairman can " + action);
         }
     }
@@ -1956,6 +1974,7 @@ public class EthicsServiceImpl implements EthicsService {
         return currentUser().map(SysUser::getEthicsSubRole).orElse(null);
     }
 
+<<<<<<< HEAD
     private String normalizeCommitteeRole(String value) {
         String role = trimToNull(value);
         if (!StringUtils.hasText(role)) {
@@ -1971,6 +1990,8 @@ public class EthicsServiceImpl implements EthicsService {
         return null;
     }
 
+=======
+>>>>>>> 208364dc9867f748e971b78d1ec9829cd2e8c7bf
     private Optional<SysUser> currentUser() {
         String username = currentUsername();
         if (!StringUtils.hasText(username) || "system".equals(username)) {
